@@ -139,10 +139,6 @@ fn now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
 
-fn date_text(unix: i64) -> String {
-    words::date_text(unix)
-}
-
 /// Where this node version stands, judged by the newest network height
 /// anything told Lock it. Called by the sync every round with the wallet's
 /// server height; the node's own estimate counts only near the tip.
@@ -168,15 +164,10 @@ pub(crate) fn support_now(app: &AppHandle, wallet_network: u32) -> SupportView {
     } else {
         support::state(remembered, seen_at, at, support::STOP_HEIGHT)
     };
-    let text = match state {
-        support::State::Fine => None,
-        support::State::Soon { at } => Some(words::update_before(&date_text(at))),
-        support::State::Ended => Some(words::ended()),
-    };
-    let date = match state {
-        support::State::Soon { at } => Some(date_text(at)),
-        _ => None,
-    };
+    // Before the stop Go Max just runs, with no "update coming" remark
+    // (27 Nov): the next node version comes with a Lock it update.
+    let text = words::support_notice(state);
+    let date: Option<String> = None;
     SupportView { state, text, ask: file.was_on_node && file.choice.is_none(), choice: file.choice, date }
 }
 

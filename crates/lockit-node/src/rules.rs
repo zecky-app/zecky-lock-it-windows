@@ -697,12 +697,14 @@ pub mod words {
         format!("{} {}", MONTHS[(month - 1) as usize], day)
     }
 
-    /// Two weeks ahead of the stop.
-    pub fn update_before(date: &str) -> String {
-        format!(
-            "Go Max needs an update before {date}. This node version follows the chain up to block {}; a newer Lock it brings the next one. Get the new version at zecky.app/windows.html.",
-            grouped(super::support::STOP_HEIGHT)
-        )
+    /// The line Go Max shows about this node version's last block: nothing
+    /// before the stop (Go Max just runs; the next node version comes with a
+    /// Lock it update, 27 Nov 2026), and what happened once it is reached.
+    pub fn support_notice(state: super::support::State) -> Option<String> {
+        match state {
+            super::support::State::Ended => Some(ended()),
+            super::support::State::Fine | super::support::State::Soon { .. } => None,
+        }
     }
 
     /// At the stop.
@@ -839,9 +841,11 @@ mod tests {
     #[test]
     fn the_stop_block_is_zakuras() {
         assert_eq!(STOP_HEIGHT, 3_643_309);
-        assert!(words::update_before("Dec 5").contains("block 3,643,309"));
+        // Before the stop Go Max just runs: no notice, only at the stop.
+        assert_eq!(words::support_notice(support::State::Fine), None);
+        assert_eq!(words::support_notice(support::State::Soon { at: NOW }), None);
+        assert_eq!(words::support_notice(support::State::Ended), Some(words::ended()));
         assert!(words::ended().contains("block 3,643,309"));
-        assert!(words::update_before("Dec 5").ends_with("Get the new version at zecky.app/windows.html."));
         assert!(words::ended().ends_with("Get the new version at zecky.app/windows.html."));
     }
 

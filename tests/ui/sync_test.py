@@ -114,6 +114,12 @@ async def main():
             check("coin: a click opens Go Max", await pg.is_visible("#sheet-gomax"))
             check("coin: a click switches nothing", (await pg.evaluate("window.__m.goMax.state")) == "starting")
             check("no page errors (coin)", not pg.errors, pg.errors)
+            # Near the node's stop Go Max just runs (27 Nov): no "Update
+            # before" on the button, no note on the page.
+            await pg.evaluate("window.__m.goMax = Object.assign({}, window.__m.goMax, {state: 'on', status: {height: 3600000, headers: 3600000, peers: 8}, wallet_ready: true, support: {state: {state: 'soon', at: 1796472000}, text: null, ask: false, choice: null, date: null}})")
+            await pg.wait_for_timeout(4500)
+            coin_text = await pg.inner_text("#go-max-coin")
+            check("near the stop: the button says Your own node", "Your own node" in coin_text and "Update" not in coin_text, coin_text)
             await pg.close()
 
             # Everything checked.

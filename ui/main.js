@@ -3486,11 +3486,8 @@ async function refreshCoin() {
   if (view.state === "on" && view.status) {
     const { fraction: f, caughtUp } = nodeProgress(view.status);
     fraction = f;
-    const soon = view.support && view.support.date;
     if (view.wallet_quiet) {
       text = "No new blocks · check connection"; tone = "gold"; badge.hidden = false; badge.classList.add("gold");
-    } else if (caughtUp && view.wallet_ready && soon) {
-      glyph = "seal"; text = `Update before ${soon}`; tone = "gold"; badge.hidden = false; badge.classList.add("gold");
     } else if (caughtUp && view.wallet_ready) {
       glyph = "seal"; text = "Your own node"; tone = "green"; badge.hidden = false;
     } else if (view.status.peers === 0) {
