@@ -3226,7 +3226,7 @@ function showNote(id, text) {
   $(id).textContent = text || "";
 }
 
-/// This node version's last block: a calm line two weeks ahead, and at the
+/// This node version's last block: nothing before it (Go Max just runs), and at the
 /// stop the choice between the server and waiting (never switched silently).
 function renderSupport(view) {
   const support = view.support;
