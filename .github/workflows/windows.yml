@@ -27,7 +27,7 @@ env:
   # Pinned upstream sources. Change these on purpose only. Not named ZAKURA_*:
   # Zakura reads any ZAKURA_ or ZEBRA_ variable as a setting.
   UPSTREAM_ZAKURA_REPO: https://github.com/zakura-core/zakura.git
-  UPSTREAM_ZAKURA_REF: v1.8.9
+  UPSTREAM_ZAKURA_REF: v1.9.0
   UPSTREAM_ZAINO_REPO: https://github.com/zingolabs/zaino.git
   # Zaino: the same build as Lock it Mac and Rock it (Mac docs/NODE_UPDATES.md):
   # branch feat/nu7 (zingolabs/zaino#1655) at this commit, plus the two Rock it

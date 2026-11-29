@@ -74,7 +74,8 @@ async def main():
             soon = dict(on, reading_note=None, wallet_quiet=None, unsettled=None,
                         support={"state": {"state": "soon", "at": 1796472000}, "text": "Go Max needs an update before Dec 5. This node version follows the chain up to block 3,643,309; a newer Lock it brings the next one.", "ask": False, "choice": None, "date": "Dec 5"})
             pg = await page_with(b, base, {"goMax": soon})
-            check("6 coin update before", (await pg.text_content("#coin-sub")) == "Update before Dec 5")
+            # Since 27 Nov the button stays quiet before the stop (owner's choice).
+            check("6 coin quiet before the stop", "Update" not in (await pg.text_content("#coin-sub")))
             await pg.click("#go-max-coin"); await pg.wait_for_timeout(400)
             check("6 notice", (await pg.text_content("#gm-support")) == soon["support"]["text"])
             check("6 no choice before the stop", not await pg.is_visible("#gm-choice"))

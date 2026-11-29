@@ -164,9 +164,14 @@ pub(crate) fn support_now(app: &AppHandle, wallet_network: u32) -> SupportView {
     } else {
         support::state(remembered, seen_at, at, support::STOP_HEIGHT)
     };
-    // Before the stop Go Max just runs, with no "update coming" remark
-    // (27 Nov): the next node version comes with a Lock it update.
-    let text = words::support_notice(state);
+    // The page says up to which block this node version follows the chain
+    // (as Lock it Mac, 29 Nov); the home button stays quiet until the stop.
+    let stop_at = if live > 0 {
+        support::stop_at(live, None, at, support::STOP_HEIGHT)
+    } else {
+        support::stop_at(remembered, seen_at, at, support::STOP_HEIGHT)
+    };
+    let text = words::support_notice(state, &words::date_text(stop_at));
     let date: Option<String> = None;
     SupportView { state, text, ask: file.was_on_node && file.choice.is_none(), choice: file.choice, date }
 }

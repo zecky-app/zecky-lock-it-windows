@@ -120,6 +120,13 @@ async def main():
             await pg.wait_for_timeout(4500)
             coin_text = await pg.inner_text("#go-max-coin")
             check("near the stop: the button says Your own node", "Your own node" in coin_text and "Update" not in coin_text, coin_text)
+            # The page says up to which block (as Lock it Mac, 29 Nov).
+            line = "This node version follows the chain up to block 3,660,343, about Dec 10. The next version comes with a Lock it update before then: nothing to do now. Your Zcash is not affected."
+            await pg.evaluate("(t) => { window.__m.goMax = Object.assign({}, window.__m.goMax, {support: {state: {state: 'fine'}, text: t, ask: false, choice: null, date: null}}) }", line)
+            await pg.wait_for_timeout(4500)
+            # The Go Max page is still open from the click above.
+            check("Go Max page: the node version's last block", await pg.is_visible("#gm-support") and "3,660,343" in await pg.inner_text("#gm-support"))
+            check("button: still quiet", "Update" not in await pg.inner_text("#go-max-coin"))
             await pg.close()
 
             # Everything checked.

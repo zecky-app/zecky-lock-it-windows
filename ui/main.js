@@ -3106,6 +3106,7 @@ const CHAPTERS = [
     "The first check downloads the whole chain once, about 350 GB, so use a connection without a data limit. Every block is checked on this PC first, then old block data is removed. The Go Max page shows what was downloaded, kept, removed and uploaded, counted on this PC only.",
   ], [
     "Until the node is up to date, Lock it keeps using your server. When a wallet still has older blocks to check, Lock it reads those from your server.",
+    "Each version of the node follows the chain up to a fixed block, set by its makers, a few weeks after it comes out. A Lock it update brings the next version before then. The Go Max page says up to which block.",
     "Go Max is private. The node connects to other Zcash nodes on the internet, like every node, and passes new blocks and transactions on to them; they see this PC's internet address, never your wallet, addresses or balance. It accepts no connections from outside, so this PC is never announced as a Zcash node. To help the network more, Zecky Rock it runs a full node on an Umbrel at home, always on.",
     "It runs while Lock it is open. While it catches up, Lock it keeps the PC from sleeping (the screen may still turn off). With “Only sync while plugged in” on a laptop, catching up waits for the charger, while a node that is up to date keeps running on battery. Its files live in %LOCALAPPDATA%\\app.zecky.lockit\\go-max, or on the drive you choose in “Check this computer and drive”: Lock it recommends an SSD with room to spare.",
     "Before the first start, Lock it checks this PC's free space, memory, drive, power and whether the connection is metered. The check is read from Windows on this PC; nothing is sent.",
@@ -3225,7 +3226,7 @@ function showNote(id, text) {
   $(id).hidden = !text;
   $(id).textContent = text || "";
 }
-
+/// This node version's last block: a quiet line on the page (as Lock it Mac), and at the
 /// This node version's last block: nothing before it (Go Max just runs), and at the
 /// stop the choice between the server and waiting (never switched silently).
 function renderSupport(view) {

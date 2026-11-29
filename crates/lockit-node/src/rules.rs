@@ -7,13 +7,15 @@
 
 /// How long the node inside this build follows the chain.
 ///
-/// Every Zakura release stops at a fixed block, about 45 days after it comes
-/// out (its end-of-support height), and refuses to run past it. Lock it says
-/// so two weeks ahead, and at the stop it asks: a public server, or wait.
-/// Never by itself.
+/// Every Zakura release follows the chain up to a fixed block, set by its
+/// makers a few weeks after it comes out (its end-of-support height), and
+/// refuses to run past it. A Lock it update brings the next version before
+/// then; the Go Max page says up to which block. At the stop it asks: a
+/// public server, or wait. Never by itself.
 pub mod support {
-    /// `MAINNET_EOS_HEIGHT` of Zakura 1.8.5 to 1.8.9: about Dec 5, 2026.
-    pub const STOP_HEIGHT: u32 = 3_643_309;
+    /// `MAINNET_EOS_HEIGHT` of Zakura 1.9.0: about Dec 10, 2026 (1.8.5 to
+    /// 1.8.9 stopped at 3,643,309, about Dec 5).
+    pub const STOP_HEIGHT: u32 = 3_660_343;
     /// Seconds per block since NU7.
     pub const BLOCK_SECONDS: i64 = 25;
     /// The notice starts two weeks of blocks before the stop.
@@ -65,6 +67,14 @@ pub mod support {
     const NU7_TIME: i64 = 1_793_880_000;
     /// Room for blocks coming faster than every 25 seconds.
     pub const PLAUSIBLE_MARGIN: u32 = 5_000;
+
+    /// About when the stop comes (Unix seconds): from the newest height
+    /// anything told Lock it, else from the clock alone; a block every 25
+    /// seconds.
+    pub fn stop_at(reported: u32, seen_at: Option<i64>, now: i64, stop: u32) -> i64 {
+        let (height, at) = if reported > 0 { (reported, seen_at.unwrap_or(now)) } else { (estimated_tip(now), now) };
+        at + i64::from(stop.saturating_sub(height)) * BLOCK_SECONDS
+    }
 
     /// A rough chain height for a moment, from the clock alone (as Lock it
     /// Mac's `Birthday.estimatedTip`). Only used as a ceiling.
@@ -700,11 +710,21 @@ pub mod words {
     /// The line Go Max shows about this node version's last block: nothing
     /// before the stop (Go Max just runs; the next node version comes with a
     /// Lock it update, 27 Nov 2026), and what happened once it is reached.
-    pub fn support_notice(state: super::support::State) -> Option<String> {
+    /// On the Go Max page (as Lock it Mac, 29 Nov); the button stays quiet
+    /// until the stop.
+    pub fn support_notice(state: super::support::State, stop_date: &str) -> Option<String> {
         match state {
             super::support::State::Ended => Some(ended()),
-            super::support::State::Fine | super::support::State::Soon { .. } => None,
+            super::support::State::Fine | super::support::State::Soon { .. } => Some(follows_until(stop_date)),
         }
+    }
+
+    /// Before the stop.
+    pub fn follows_until(stop_date: &str) -> String {
+        format!(
+            "This node version follows the chain up to block {}, about {stop_date}. The next version comes with a Lock it update before then: nothing to do now. Your Zcash is not affected.",
+            grouped(super::support::STOP_HEIGHT)
+        )
     }
 
     /// At the stop.
@@ -840,12 +860,21 @@ mod tests {
 
     #[test]
     fn the_stop_block_is_zakuras() {
-        assert_eq!(STOP_HEIGHT, 3_643_309);
+        assert_eq!(STOP_HEIGHT, 3_660_343);
         // Before the stop Go Max just runs: no notice, only at the stop.
-        assert_eq!(words::support_notice(support::State::Fine), None);
-        assert_eq!(words::support_notice(support::State::Soon { at: NOW }), None);
-        assert_eq!(words::support_notice(support::State::Ended), Some(words::ended()));
-        assert!(words::ended().contains("block 3,643,309"));
+        assert_eq!(words::support_notice(support::State::Fine, "Dec 10"), Some(words::follows_until("Dec 10")));
+        assert_eq!(words::support_notice(support::State::Soon { at: NOW }, "Dec 10"), Some(words::follows_until("Dec 10")));
+        assert_eq!(words::support_notice(support::State::Ended, "Dec 10"), Some(words::ended()));
+        assert!(words::ended().contains("block 3,660,343"));
+        assert_eq!(
+            words::follows_until("Dec 10"),
+            "This node version follows the chain up to block 3,660,343, about Dec 10. The next version comes with a Lock it update before then: nothing to do now. Your Zcash is not affected."
+        );
+        // About Dec 10: from a height on 29 Nov 2026, 09:00 UTC (3,622,000)
+        // and from the clock alone.
+        let nov29 = 1_795_942_800;
+        assert_eq!(words::date_text(support::stop_at(3_622_000, None, nov29, STOP_HEIGHT)), "Dec 10");
+        assert_eq!(words::date_text(support::stop_at(0, None, nov29, STOP_HEIGHT)), "Dec 9");
         assert!(words::ended().ends_with("Get the new version at zecky.app/windows.html."));
     }
 
