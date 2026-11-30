@@ -1814,6 +1814,38 @@ function renderActivity() {
       : "Waiting for a block");
     line.title = item.txid;
     line.append(what, amount, when);
+    // A payment to several recipients: "N recipients · Show" opens to each
+    // (their order may differ: shielded outputs are shuffled on purpose).
+    if (item.recipients > 1 && item.change < 0) {
+      const show = document.createElement("button");
+      show.type = "button";
+      show.className = "show-recipients";
+      show.textContent = `${item.recipients} recipients · Show`;
+      const lines = document.createElement("ul");
+      lines.className = "paid-lines";
+      lines.hidden = true;
+      show.addEventListener("click", async (event) => {
+        event.stopPropagation();
+        if (!lines.hidden) { lines.hidden = true; show.textContent = `${item.recipients} recipients · Show`; return; }
+        if (!lines.children.length) {
+          let paid = [];
+          try { paid = await invoke("wallet_paid_lines", { txid: item.txid }); } catch { paid = []; }
+          for (const p of paid) {
+            const li = document.createElement("li");
+            const who = document.createElement("span");
+            who.className = "who mono";
+            who.textContent = (p.to === p.address ? shortAddress(p.address) : `${p.to} · ${shortAddress(p.address)}`) + (p.note ? ` · ${p.note}` : "");
+            const amt = document.createElement("span");
+            amt.textContent = prefs.hidden ? HIDDEN : exact(p.amount);
+            li.append(who, amt);
+            lines.append(li);
+          }
+        }
+        lines.hidden = false;
+        show.textContent = `${item.recipients} recipients · Hide`;
+      });
+      line.append(show, lines);
+    }
     list.append(line);
   }
 }
@@ -1987,8 +2019,11 @@ let sending = false;
 function sendLayout() {
   const stage = sendStage;
   for (const input of $("send-form").querySelectorAll("input")) input.disabled = stage !== "compose";
-  $("send-form").hidden = stage === "sending" || stage === "done" || stage === "unsent";
-  $("send-receipt").hidden = stage !== "check";
+  $("send-form").hidden = batchMode || stage === "sending" || stage === "done" || stage === "unsent";
+  $("send-receipt").hidden = batchMode || stage !== "check";
+  $("send-batch").hidden = !batchMode || stage !== "compose";
+  $("batch-receipt").hidden = !batchMode || stage !== "check";
+  $("send-tor-row").hidden = stage !== "check";
   $("send-progress").hidden = stage !== "sending";
   const titles = { compose: "Send Zcash", check: "Check before sending", sending: "Sending", done: "Sent", unsent: "Not delivered yet" };
   const subs = {
@@ -1998,7 +2033,7 @@ function sendLayout() {
     done: "The lock closes again.",
     unsent: "Made, but not delivered yet.",
   };
-  $("send-title").textContent = titles[stage];
+  $("send-title").textContent = batchMode && stage === "compose" ? "Send to several" : titles[stage];
   $("send-sub").textContent = subs[stage];
   $("send-close").hidden = stage === "sending";
   $("send-close").textContent = stage === "done" ? "Done" : "Cancel";
@@ -2006,7 +2041,9 @@ function sendLayout() {
   $("send-back").hidden = stage !== "check";
   const next = $("send-next");
   next.textContent = { compose: "Check before sending", check: "Send", done: "Done", unsent: "Try again over Tor" }[stage] || "";
-  if (stage === "check" && overview) {
+  if (stage === "check" && overview && batchMode && plan) {
+    next.textContent = `Send to ${plan.lines.length} recipients`;
+  } else if (stage === "check" && overview) {
     const payer = payingWallet();
     next.textContent = (prefs.hidden ? "Send" : `Send ${exact(plan.amount)}`) + (payer ? ` from ${walletName(payer)}` : "");
   }
@@ -2033,9 +2070,11 @@ function renderSendWallet() {
   $("send-available").textContent = `${exact(b.spendable)} available` + (payer ? ` in ${walletName(payer)}` : "");
 }
 
-function openSend() {
+function openSend(several = false) {
   if (!lockOpen && !(overview && overview.unsent)) return askToOpen();
   $("send-form").reset();
+  batchMode = false;
+  closeBatchPanels();
   $("send-tor").checked = !overview || !overview.settings || overview.settings.tor;
   plan = null;
   sendStage = overview && overview.unsent ? "unsent" : "compose";
@@ -2045,6 +2084,7 @@ function openSend() {
   say($("send-message"), sendStage === "unsent" ? "A signed payment did not reach a server. It is the same payment each time, so nothing is paid twice." : "");
   sendLayout();
   openSheet("send");
+  if (sendStage === "compose" && several) return enterBatch([]);
   if (sendStage === "compose") $("send-to").focus();
 }
 
@@ -2054,7 +2094,7 @@ function closeSend() {
   if (sendStage === "done") closeLock();
 }
 
-$("home-send").addEventListener("click", openSend);
+$("home-send").addEventListener("click", () => openSend());
 $("send-close").addEventListener("click", closeSend);
 $("send-back").addEventListener("click", () => { sendStage = "compose"; say($("send-message"), ""); sendLayout(); });
 
@@ -2119,6 +2159,19 @@ $("send-next").addEventListener("click", async () => {
   if (sending) return;
   if (sendStage === "done") return closeSend();
   if (sendStage === "unsent") return sendAgain(true);
+  if (sendStage === "compose" && batchMode) {
+    say($("send-message"), "Working it out…", true);
+    try {
+      plan = await invoke("wallet_prepare_batch", { rows: batchRows.map(rowData) });
+      showBatchReceipt(plan);
+      sendStage = "check";
+      say($("send-message"), "");
+      sendLayout();
+    } catch (problem) {
+      say($("send-message"), describe(problem));
+    }
+    return;
+  }
   if (sendStage === "compose") {
     say($("send-message"), "Working it out…", true);
     try {
@@ -2158,6 +2211,299 @@ $("send-next").addEventListener("click", async () => {
     } finally {
       sending = false;
     }
+  }
+});
+
+// ---------- Several recipients (Lock it Mac build 18) ----------
+
+var batchMode = false; // var: read by sendLayout, whatever runs first
+var batchRows = [];
+var batchChecking = null;
+
+function blankRow() { return { to: "", amount: "", note: "", note_bytes: null, showNote: false }; }
+function rowData(r) { return { to: r.to, amount: r.amount, note: r.note, note_bytes: r.note_bytes || null }; }
+function rowIsEmpty(r) { return !r.to.trim() && !r.amount.trim() && !r.note; }
+
+/// Opens the several-recipients screen with these rows (at least two shown).
+function enterBatch(rows) {
+  batchMode = true;
+  batchRows = (rows || []).map((r) => ({ ...blankRow(), ...r, showNote: !!r.note }));
+  // Anything already typed in the one-recipient form becomes row 1.
+  if (!batchRows.length) {
+    const first = { ...blankRow(), to: $("send-to").value.trim(), amount: $("send-amount").value.trim(), note: $("send-memo").value };
+    first.showNote = !!first.note;
+    batchRows.push(first);
+  }
+  while (batchRows.length < 2) batchRows.push(blankRow());
+  closeBatchPanels();
+  renderBatch();
+  sendLayout();
+  checkBatchRows();
+}
+
+function leaveBatch() {
+  const first = batchRows.find((r) => !rowIsEmpty(r));
+  batchMode = false;
+  $("send-to").value = first ? first.to : "";
+  $("send-amount").value = first ? first.amount : "";
+  $("send-memo").value = first ? first.note : "";
+  closeBatchPanels();
+  say($("send-message"), "");
+  sendLayout();
+  noteSaved();
+}
+
+function closeBatchPanels() {
+  for (const id of ["batch-book-panel", "batch-same-panel", "batch-import-panel"]) $(id).hidden = true;
+}
+
+function renderBatch() {
+  const list = $("batch-rows");
+  list.textContent = "";
+  batchRows.forEach((row, i) => {
+    const li = document.createElement("li");
+    li.className = "batch-row";
+    const num = document.createElement("span");
+    num.className = "num";
+    num.textContent = String(i + 1);
+    const to = document.createElement("input");
+    to.className = "input mono";
+    to.spellcheck = false;
+    to.placeholder = "Address or saved name";
+    to.value = row.to;
+    to.setAttribute("aria-label", `Recipient ${i + 1}`);
+    to.addEventListener("input", () => { row.to = to.value; checkBatchRows(); });
+    to.addEventListener("paste", (event) => pasteIntoRow(event, i));
+    const amount = document.createElement("input");
+    amount.className = "input";
+    amount.inputMode = "decimal";
+    amount.placeholder = "0.000 ZEC";
+    amount.value = row.amount;
+    amount.setAttribute("aria-label", `Amount ${i + 1}`);
+    amount.addEventListener("input", () => { row.amount = amount.value; checkBatchRows(); });
+    const noteButton = document.createElement("button");
+    noteButton.type = "button";
+    noteButton.className = "row-button";
+    noteButton.textContent = "Note";
+    noteButton.title = "Add a private note";
+    noteButton.hidden = row.showNote;
+    noteButton.addEventListener("click", () => { row.showNote = true; renderBatch(); });
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "row-button";
+    remove.textContent = "✕";
+    remove.title = "Remove this row";
+    remove.setAttribute("aria-label", `Remove recipient ${i + 1}`);
+    remove.addEventListener("click", () => {
+      batchRows.splice(i, 1);
+      if (!batchRows.length) batchRows.push(blankRow());
+      renderBatch();
+      checkBatchRows();
+    });
+    li.append(num, to, amount, noteButton, remove);
+    if (row.showNote) {
+      const note = document.createElement("input");
+      note.className = "input note-input";
+      note.maxLength = 512;
+      note.placeholder = "Private note (only the receiver can read it)";
+      note.value = row.note;
+      note.addEventListener("input", () => { row.note = note.value; checkBatchRows(); });
+      li.append(note);
+    }
+    const problem = document.createElement("p");
+    problem.className = "row-problem";
+    problem.hidden = true;
+    li.append(problem);
+    list.append(li);
+  });
+  renderBatchAvailable();
+}
+
+/// The red marks: only on a row whose address and amount are both filled.
+function markBatchRows(problems) {
+  const items = [...$("batch-rows").children];
+  items.forEach((li, i) => {
+    const row = batchRows[i];
+    const problem = row && row.to.trim() && row.amount.trim() ? problems[i] : null;
+    li.classList.toggle("bad", !!problem);
+    const line = li.querySelector(".row-problem");
+    line.hidden = !problem;
+    line.textContent = problem || "";
+  });
+}
+
+function checkBatchRows() {
+  renderBatchAvailable();
+  clearTimeout(batchChecking);
+  batchChecking = setTimeout(async () => {
+    try { markBatchRows(await invoke("wallet_check_rows", { rows: batchRows.map(rowData) })); } catch { /* checked again on Check before sending */ }
+  }, 250);
+}
+
+function renderBatchAvailable() {
+  const b = overview && overview.balance;
+  const filled = batchRows.filter((r) => !rowIsEmpty(r)).length;
+  const payer = payingWallet();
+  const parts = [`${filled} of at most 50 recipients`];
+  if (b && !prefs.hidden) parts.push(`${exact(b.spendable)} available` + (payer ? ` in ${walletName(payer)}` : ""));
+  $("batch-available").textContent = parts.join(" · ");
+}
+
+/// Several addresses pasted into one row's address field: a row each. An
+/// amount typed in that row before pasting goes to every pasted row.
+async function pasteIntoRow(event, index) {
+  const text = (event.clipboardData && event.clipboardData.getData("text")) || "";
+  if (!/[\s,;]/.test(text.trim()) && !/^zcash:/i.test(text.trim())) return;
+  event.preventDefault();
+  try {
+    let rows = null;
+    if (/^zcash:/i.test(text.trim())) {
+      const read = await invoke("wallet_read_request", { text });
+      rows = read.rows || (read.single ? [{ to: read.single.address, amount: read.single.amount ? zecText(read.single.amount) : "", note: read.single.memo || "" }] : null);
+    } else {
+      rows = await invoke("wallet_rows_from_text", { text, list: false });
+    }
+    if (!rows) {
+      batchRows[index].to = text.trim();
+    } else {
+      const amount = batchRows[index].amount;
+      const added = rows.map((r) => ({ ...blankRow(), ...r, amount: r.amount || amount, showNote: !!r.note }));
+      batchRows.splice(index, 1, ...added);
+    }
+    say($("send-message"), "");
+  } catch (problem) {
+    say($("send-message"), describe(problem));
+  }
+  renderBatch();
+  checkBatchRows();
+}
+
+function zecText(zats) { return (zats / 1e8).toFixed(8).replace(/0+$/, "").replace(/\.$/, ""); }
+
+/// New rows go in place of empty ones, then after the last.
+function addRows(rows) {
+  const kept = batchRows.filter((r) => !rowIsEmpty(r));
+  const added = rows.map((r) => ({ ...blankRow(), ...r, showNote: !!r.note }));
+  const all = kept.concat(added);
+  if (all.length > 50) {
+    say($("send-message"), `That is ${all.length} recipients; Lock it pays at most 50 in one go. Nothing was added.`);
+    return false;
+  }
+  batchRows = all;
+  if (batchRows.length < 2) batchRows.push(blankRow());
+  renderBatch();
+  checkBatchRows();
+  say($("send-message"), "");
+  return true;
+}
+
+function showBatchReceipt(p) {
+  const list = $("batch-lines");
+  list.textContent = "";
+  p.lines.forEach((line, i) => {
+    const li = document.createElement("li");
+    const num = document.createElement("span");
+    num.className = "num";
+    num.textContent = String(i + 1);
+    const who = document.createElement("span");
+    who.className = "who mono";
+    who.textContent = line.to === line.address ? grouped(line.address) : `${line.to} · ${shortAddress(line.address)}`;
+    const amount = document.createElement("strong");
+    amount.textContent = exact(line.amount);
+    li.append(num, who, amount);
+    if (line.note) {
+      const note = document.createElement("span");
+      note.className = "note";
+      note.textContent = `Note: ${line.note}`;
+      li.append(note);
+    }
+    list.append(li);
+  });
+  const payer = payingWallet();
+  $("batch-from-row").hidden = !payer;
+  $("batch-from").textContent = payer ? walletName(payer) : "";
+  $("batch-count").textContent = `${p.lines.length}, in one transaction`;
+  $("batch-amount").textContent = exact(p.amount);
+  $("batch-fee").textContent = exact(p.fee);
+  $("batch-total").textContent = exact(p.total);
+  const b = overview && overview.balance;
+  $("batch-stays").textContent = b ? exact(Math.max(0, b.spendable - p.total)) : "";
+}
+
+$("send-several").addEventListener("click", () => enterBatch([]));
+$("batch-one").addEventListener("click", leaveBatch);
+$("batch-add").addEventListener("click", () => { batchRows.push(blankRow()); renderBatch(); $("batch-rows").lastElementChild.querySelector("input").focus(); });
+
+$("batch-book").addEventListener("click", () => {
+  const open = $("batch-book-panel").hidden;
+  closeBatchPanels();
+  if (!open) return;
+  const list = $("batch-book-list");
+  list.textContent = "";
+  const contacts = (rules && rules.contacts) || [];
+  $("batch-book-none").textContent = contacts.length ? "" : "No saved addresses yet. Add them in Settings › Address book.";
+  $("batch-book-all").checked = false;
+  for (const c of contacts) {
+    const label = document.createElement("label");
+    label.className = "check";
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.value = c.name;
+    label.append(box, ` ${c.name}`);
+    list.append(label);
+  }
+  $("batch-book-panel").hidden = false;
+});
+$("batch-book-all").addEventListener("change", () => {
+  for (const box of $("batch-book-list").querySelectorAll("input")) box.checked = $("batch-book-all").checked;
+});
+$("batch-book-add").addEventListener("click", () => {
+  const names = [...$("batch-book-list").querySelectorAll("input:checked")].map((b) => b.value);
+  if (!names.length) return;
+  if (addRows(names.map((name) => ({ to: name })))) closeBatchPanels();
+});
+
+$("batch-same").addEventListener("click", () => {
+  const open = $("batch-same-panel").hidden;
+  closeBatchPanels();
+  $("batch-same-panel").hidden = !open;
+  if (open) $("batch-same-amount").focus();
+});
+$("batch-same-apply").addEventListener("click", () => {
+  const amount = $("batch-same-amount").value.trim();
+  if (!amount) return;
+  for (const row of batchRows) if (!rowIsEmpty(row) || batchRows.length <= 2) row.amount = amount;
+  closeBatchPanels();
+  renderBatch();
+  checkBatchRows();
+});
+
+$("batch-import").addEventListener("click", () => {
+  const open = $("batch-import-panel").hidden;
+  closeBatchPanels();
+  $("batch-import-panel").hidden = !open;
+  if (open) $("batch-import-text").focus();
+});
+$("batch-import-file-button").addEventListener("click", () => $("batch-import-file").click());
+$("batch-import-file").addEventListener("change", () => {
+  const file = $("batch-import-file").files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => { $("batch-import-text").value = String(reader.result || ""); };
+  reader.readAsText(file);
+  $("batch-import-file").value = "";
+});
+$("batch-import-add").addEventListener("click", async () => {
+  const text = $("batch-import-text").value;
+  if (!text.trim()) return;
+  try {
+    const rows = await invoke("wallet_rows_from_text", { text, list: true });
+    if (addRows(rows)) {
+      $("batch-import-text").value = "";
+      closeBatchPanels();
+    }
+  } catch (problem) {
+    say($("send-message"), describe(problem));
   }
 });
 
@@ -2333,11 +2679,16 @@ const PAGE_TEXT = {
   contacts: ["Address book", "Addresses you send to often, picked by name."],
   phrase: ["Recovery phrase", "Your 24 words, sealed on this PC."],
   viewkey: ["Viewing key", "Read-only access to this wallet."],
-  business: ["Business", "For a shop or a business: watch a wallet, share a viewing key, export payments."],
+  business: ["Business", "For a shop or a business: pay several recipients at once, watch a wallet, share a viewing key, export payments."],
+  "biz-several": ["Pay several recipients", "Up to 50 in one transaction."],
+  "biz-watch-page": ["Watch a wallet", "From its viewing key."],
+  "biz-viewkey-page": ["Viewing key", "Read-only access to this wallet."],
+  "biz-books": ["Bookkeeping", "Export payments as CSV."],
   about: ["About", "Zecky Lock it for Windows."],
   how: ["How Zecky works", "Short chapters. Open the one you want."],
 };
-const PARENT = { keys: "security", timelock: "security", phrase: "security", viewkey: "security" };
+const PARENT = { keys: "security", timelock: "security", phrase: "security", viewkey: "security",
+  "biz-several": "business", "biz-watch-page": "business", "biz-viewkey-page": "business", "biz-books": "business" };
 
 let settingsPage = "overview";
 let settingsView = null;
@@ -2369,12 +2720,17 @@ function goSettings(page) {
 
 /// The Business row's summary (Lock it Mac's WatchOnly.summary).
 function businessSummary(count) {
-  return count === 0 ? "Watch only · viewing key · CSV" : count === 1 ? "1 watch-only wallet" : `${count} watch-only wallets`;
+  return count === 0 ? "Several recipients · watch · CSV" : `Several recipients · ${count === 1 ? "1 watch-only wallet" : `${count} watch-only wallets`}`;
 }
 
 function renderBusiness() {
   const watched = ((overview && overview.wallets) || []).filter((w) => w.view_only);
   $("row-business").textContent = businessSummary(watched.length);
+  $("row-biz-watch").textContent = watched.length === 0 ? "From a viewing key" : watched.length === 1 ? "1 watch-only wallet" : `${watched.length} watch-only wallets`;
+  const keyless = keylessWallet(currentWallet());
+  $("biz-several-note").textContent = !lockOpen ? "Open the lock first, on the main screen."
+    : keyless ? "Paid with Lock it's own key: choose a wallet of this PC." : "";
+  $("biz-several").disabled = !lockOpen || keyless;
   const list = $("biz-watch-list");
   list.textContent = "";
   for (const w of watched) {
@@ -2652,6 +3008,8 @@ async function showViewKey(where) {
     if (ids.qr) {
       $(ids.qr).src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(qr);
       $(ids.qr).hidden = false;
+      // On a laptop screen the key text is long: bring the QR into view (Acer, 25 Nov).
+      try { $(ids.qr).scrollIntoView({ block: "start", behavior: "smooth" }); } catch { /* fine */ }
     }
     $(ids.toggle).textContent = "Hide";
   } catch (problem) {
@@ -2661,6 +3019,11 @@ async function showViewKey(where) {
 
 $("viewkey-toggle").addEventListener("click", () => showViewKey("settings"));
 $("biz-viewkey-toggle").addEventListener("click", () => showViewKey("business"));
+$("biz-several").addEventListener("click", () => {
+  if (!lockOpen) return;
+  closeSheet();
+  openSend(true);
+});
 $("biz-watch").addEventListener("click", () => openWatch());
 $("camera-settings").addEventListener("click", () => invoke("open_camera_settings").catch(() => {}));
 window.addEventListener("focus", () => { if (!$("sheet-settings").hidden) renderCamera(); });
@@ -2998,9 +3361,32 @@ function noteSaved() {
 
 $("send-to").addEventListener("input", async () => {
   const text = $("send-to").value.trim();
+  if (!/^zcash:/i.test(text) && /[\s,;]/.test(text)) {
+    // Several addresses pasted into the one-recipient field: the
+    // several-recipients screen, a row each (the amount typed goes to each).
+    try {
+      const rows = await invoke("wallet_rows_from_text", { text, list: false });
+      if (rows && rows.length > 1) {
+        const amount = $("send-amount").value.trim();
+        $("send-to").value = "";
+        enterBatch(rows.map((r) => ({ ...r, amount: r.amount || amount })));
+        return;
+      }
+    } catch (problem) {
+      say($("send-message"), describe(problem));
+      return;
+    }
+  }
   if (/^zcash:/i.test(text)) {
     try {
-      const request = await invoke("wallet_parse_request", { text });
+      const read = await invoke("wallet_read_request", { text });
+      if (read.rows) {
+        $("send-to").value = "";
+        enterBatch(read.rows);
+        say($("send-message"), "Filled in from the payment request. Check every row before sending.", true);
+        return;
+      }
+      const request = read.single;
       $("send-to").value = request.address;
       if (request.amount) $("send-amount").value = (request.amount / 1e8).toFixed(8).replace(/0+$/, "").replace(/\.$/, "");
       if (request.memo) $("send-memo").value = request.memo;
@@ -3092,13 +3478,17 @@ const CHAPTERS = [
     "Zcash that arrives on a transparent address is locked in with one step, with your keys. A transparent address works like Bitcoin: its payments are visible to everyone until you lock them in. Lock it never pays from it except to lock it in.",
     "The Transparent tab shows the same address each time, as on Lock it iPhone and Mac, so payments to it can be linked to each other. Use it only when the shielded address is not accepted.",
   ]],
-  ["For business", "Watch a shop wallet, share a viewing key, export.", [
+  ["For business", "Pay several recipients, watch a wallet, export.", [
+    "Pay several recipients pays up to 50 people in one transaction: all of them, or none. Type them, pick them from the address book, paste many addresses at once, or import a list (address, amount in ZEC, note). Every row is checked, and the receipt shows each one with its amount and note before anything is sent.",
     "Watch a wallet from its viewing key, such as your shop's: Lock it shows its balance, payments and memos, and can never spend from it. Receive shows its shielded address only.",
     "Export CSV saves every payment of a wallet for your bookkeeping: date, direction, amount, fee, status, block, memo and transaction ID.",
   ], [
     "A viewing key sees every payment in and out, past and future, and cannot be taken back once shared. Settings › Business shows it as text and as a QR code, after your keys, and hides Lock it's window from screenshots and screen sharing while it shows.",
     "Adding a wallet with an older start checks those older blocks in the background. Your other wallets stay up to date and can send meanwhile; payments found in old blocks go to Activity without a message.",
-    "In the CSV, amounts are in ZEC with 8 decimals, times are this PC's local time with its offset, and a memo never runs as a spreadsheet formula. The file is not encrypted: keep it where you keep your books.",
+    "In the CSV, amounts are in ZEC with 8 decimals, times are this PC's local time with its offset, and a memo never runs as a spreadsheet formula. A payment to several recipients has a row for each, with the fee on the first, and the same transaction ID. The file is not encrypted: keep it where you keep your books.",
+    "A payment request for several recipients (ZIP 321) opens the same screen. Lock it rebuilds it from the rows it checked, so what the receipt shows is what is paid; if it would need more than one transaction, it is refused instead of paid in part.",
+    "Activity shows such a payment as one line, Sent to 3 recipients; its details open to every recipient. Their order may differ from yours: a shielded transaction shuffles its outputs on purpose.",
+    "Several recipients are paid with Lock it's own key. TEX addresses take two steps, so they are paid one at a time.",
   ]],
   ["Go Max", "Your own Zcash node, inside Lock it.", [
     "Go Max runs a Zcash node in Lock it on this PC. It checks the blocks itself and keeps only recent blocks in full. When it is up to date, Lock it reads the chain from it instead of a server.",

@@ -401,7 +401,7 @@
         <button type="button" class="done" id="send-close">Cancel</button>
       </div>
       <form id="send-form" class="fields" autocomplete="off">
-        <label class="field"><span>To</span><input class="input" id="send-to" spellcheck="false" placeholder="Zcash address or payment request"></label>
+        <label class="field"><span class="field-head">To <button type="button" class="link-gold small-link" id="send-several">Several recipients</button></span><input class="input" id="send-to" spellcheck="false" placeholder="Zcash address or payment request"></label>
         <div class="chips" id="send-saved"></div>
         <p class="small quiet send-saved-note" id="send-saved-note"></p>
         <label class="field"><span>Amount</span>
@@ -411,14 +411,55 @@
         <p class="small beta-warning" id="send-beta" hidden>This is a beta. Please keep amounts small while testing (under 0.1 ZEC).</p>
         <label class="field"><span>Private note (optional)</span><input class="input" id="send-memo" maxlength="512" placeholder="Only the receiver can read this"></label>
       </form>
+      <div id="send-batch" class="batch" hidden>
+        <ol class="batch-rows" id="batch-rows"></ol>
+        <div class="batch-actions">
+          <button type="button" class="secondary narrow" id="batch-add">Add</button>
+          <button type="button" class="secondary narrow" id="batch-book">From address book</button>
+          <button type="button" class="secondary narrow" id="batch-same">Same amount</button>
+          <button type="button" class="secondary narrow" id="batch-import">Import list</button>
+        </div>
+        <div class="batch-panel" id="batch-book-panel" hidden>
+          <label class="check"><input type="checkbox" id="batch-book-all"> All</label>
+          <div class="batch-book-list" id="batch-book-list"></div>
+          <div class="inline"><span class="small quiet" id="batch-book-none"></span><button type="button" class="secondary narrow" id="batch-book-add">Add these</button></div>
+        </div>
+        <div class="batch-panel" id="batch-same-panel" hidden>
+          <label class="field"><span>Amount for every row</span>
+            <span class="amount-row"><input class="input" id="batch-same-amount" inputmode="decimal" placeholder="0.000"><span class="unit-chip">ZEC</span></span>
+          </label>
+          <div class="inline"><span></span><button type="button" class="secondary narrow" id="batch-same-apply">Apply to every row</button></div>
+        </div>
+        <div class="batch-panel" id="batch-import-panel" hidden>
+          <p class="small quiet">One payment per line: address, amount in ZEC, and a note if you like. Tab or semicolon also separate. A header line, empty lines and lines starting with # are skipped. One line Lock it cannot read stops the whole list.</p>
+          <textarea class="input batch-import-text" id="batch-import-text" rows="4" spellcheck="false" placeholder="u1…, 0.25, Thanks"></textarea>
+          <div class="inline">
+            <button type="button" class="quiet-button" id="batch-import-file-button">Choose a file…</button>
+            <input type="file" id="batch-import-file" accept=".csv,.txt,.tsv,text/plain,text/csv" hidden>
+            <button type="button" class="secondary narrow" id="batch-import-add">Add these</button>
+          </div>
+        </div>
+        <p class="send-available" id="batch-available"></p>
+        <button type="button" class="quiet-button" id="batch-one">One recipient</button>
+      </div>
+      <div id="batch-receipt" class="receipt" hidden>
+        <ol class="batch-lines" id="batch-lines"></ol>
+        <div class="receipt-row from" id="batch-from-row" hidden><span>From</span><strong id="batch-from"></strong></div>
+        <div class="receipt-row"><span>Payments</span><strong id="batch-count"></strong></div>
+        <div class="receipt-row"><span>They receive in total</span><strong id="batch-amount"></strong></div>
+        <div class="receipt-row"><span>Network fee</span><strong id="batch-fee"></strong></div>
+        <div class="receipt-row total"><span>Total sent</span><strong id="batch-total"></strong></div>
+        <div class="receipt-row"><span>Stays locked</span><strong id="batch-stays"></strong></div>
+        <p class="small quiet">All of them, or none: one transaction pays every row above.</p>
+      </div>
       <div id="send-receipt" class="receipt" hidden>
         <div class="receipt-row from" id="plan-from-row" hidden><span>From</span><strong id="plan-from"></strong></div>
         <div class="receipt-row"><span>They receive</span><strong id="plan-amount"></strong></div>
         <div class="receipt-row"><span>Network fee</span><strong id="plan-fee"></strong></div>
         <div class="receipt-row total"><span>Leaves the lock</span><strong id="plan-total"></strong></div>
         <p class="receipt-to" id="plan-to"></p>
-        <label class="check"><input type="checkbox" id="send-tor" checked> Send over Tor, so servers cannot see where it came from</label>
       </div>
+      <label class="check send-tor-row" id="send-tor-row" hidden><input type="checkbox" id="send-tor" checked> Send over Tor, so servers cannot see where it came from</label>
       <div class="send-progress" id="send-progress" hidden>
         <div class="spinner" aria-hidden="true"></div>
         <p id="send-step">Signing on this PC</p>
@@ -742,25 +783,48 @@
           </div>
         </div>
 
-        <!-- Business: watch a wallet, share a viewing key, export (as Lock it Mac) -->
+        <!-- Business: a calm list, one page per topic (as Lock it Mac d025661) -->
         <div class="page" data-page="business" hidden>
+          <div class="card list">
+            <button type="button" class="row" data-go="biz-several"><span class="row-icon">⚇</span><span class="row-title">Pay several recipients</span><span class="row-detail">Up to 50 at once</span><span class="chev">›</span></button>
+            <button type="button" class="row" data-go="biz-watch-page"><span class="row-icon">◉</span><span class="row-title">Watch a wallet</span><span class="row-detail" id="row-biz-watch">From a viewing key</span><span class="chev">›</span></button>
+            <button type="button" class="row" data-go="biz-viewkey-page"><span class="row-icon">⚿</span><span class="row-title">Viewing key</span><span class="row-detail">Share read-only access</span><span class="chev">›</span></button>
+            <button type="button" class="row" data-go="biz-books"><span class="row-icon">▦</span><span class="row-title">Bookkeeping</span><span class="row-detail">Export payments as CSV</span><span class="chev">›</span></button>
+          </div>
+        </div>
+        <div class="page" data-page="biz-several" hidden>
+          <div class="card pad">
+            <p class="card-title">Pay several recipients</p>
+            <p class="small quiet">Pay up to 50 recipients in one transaction: a team, bounties, payroll. Type them, pick them from the address book, or import a list from a spreadsheet: one payment per line, address, amount in ZEC and an optional note.</p>
+            <p class="small quiet">Every row is checked, and the receipt shows each one before anything is sent. All of them are paid, or none.</p>
+            <div class="inline">
+              <span class="small gold" id="biz-several-note"></span>
+              <button type="button" class="secondary narrow" id="biz-several">Pay several recipients…</button>
+            </div>
+          </div>
+        </div>
+        <div class="page" data-page="biz-watch-page" hidden>
           <div class="card pad">
             <p class="card-title">Watch a wallet</p>
             <p class="small quiet">Add a wallet from its viewing key, such as your shop's: Lock it shows its balance, payments and memos, and can never spend from it.</p>
             <ul class="biz-watch-list" id="biz-watch-list"></ul>
             <div class="inline"><span></span><button type="button" class="secondary narrow" id="biz-watch">Watch a wallet</button></div>
           </div>
+        </div>
+        <div class="page" data-page="biz-viewkey-page" hidden>
           <div class="card pad">
             <p class="card-title">Viewing key</p>
             <p class="small quiet">A viewing key gives read-only access to this wallet. Whoever has it can see your balance and every payment in and out, past and future, but cannot spend anything.</p>
             <p class="small gold">It cannot be taken back once shared. Give it only to someone or something that should see everything, such as your own watch-only device or an accountant.</p>
-            <p class="address" id="biz-viewkey-text" hidden></p>
             <img class="qr biz-qr" id="biz-viewkey-qr" alt="Viewing key as a QR code" hidden>
+            <p class="address" id="biz-viewkey-text" hidden></p>
             <div class="inline">
               <span class="small message" id="biz-viewkey-note"></span>
               <button type="button" class="secondary narrow" id="biz-viewkey-toggle">Show viewing key</button>
             </div>
           </div>
+        </div>
+        <div class="page" data-page="biz-books" hidden>
           <div class="card pad">
             <p class="card-title">Bookkeeping</p>
             <p class="small quiet" id="biz-csv-text"></p>

@@ -1007,3 +1007,30 @@ select.input { appearance: auto; }
 @keyframes coin-slide { from { transform: translateX(40px); opacity: 0.4; } to { transform: none; opacity: 1; } }
 @keyframes coin-slide-right { from { transform: translateX(-40px); opacity: 0.4; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .go-max-button.slid .coin { animation: none; } }
+
+/* Several recipients (Lock it Mac build 18). */
+.field-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.small-link { font-size: 12px; background: none; border: 0; padding: 0; cursor: pointer; }
+.batch { display: flex; flex-direction: column; gap: 10px; }
+.batch-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; max-height: 330px; overflow-y: auto; }
+.batch-row { display: grid; grid-template-columns: 22px 1fr 120px auto auto; gap: 6px; align-items: center; }
+.batch-row .num { color: var(--muted, #8a8f9c); font-size: 12px; text-align: right; }
+.batch-row .input { padding: 8px 10px; font-size: 13px; }
+.batch-row .note-input { grid-column: 2 / 6; }
+.batch-row .row-problem { grid-column: 2 / 6; color: #e07a6b; font-size: 12px; margin: 0; }
+.batch-row.bad .input { border-color: #e07a6b; }
+.batch-row .row-button { background: none; border: 0; color: var(--muted, #8a8f9c); cursor: pointer; font-size: 13px; padding: 4px 6px; }
+.batch-row .row-button:hover { color: inherit; }
+.batch-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.batch-panel { border: 1px solid rgba(212, 166, 87, 0.25); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.batch-book-list { display: flex; flex-direction: column; gap: 4px; max-height: 160px; overflow-y: auto; }
+.batch-import-text { width: 100%; min-height: 80px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; resize: vertical; }
+.batch-lines { list-style: none; margin: 0 0 6px; padding: 0; max-height: 300px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.batch-lines li { display: grid; grid-template-columns: 22px 1fr auto; gap: 6px; font-size: 13px; }
+.batch-lines .num { color: var(--muted, #8a8f9c); font-size: 12px; text-align: right; }
+.batch-lines .who { overflow-wrap: anywhere; }
+.batch-lines .note { grid-column: 2 / 4; color: var(--muted, #8a8f9c); font-size: 12px; }
+.paid-lines { list-style: none; margin: 6px 0 0 30px; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.paid-lines li { display: flex; justify-content: space-between; gap: 10px; }
+.paid-lines .who { overflow-wrap: anywhere; color: var(--muted, #8a8f9c); }
+.show-recipients { background: none; border: 0; color: #d4a657; cursor: pointer; font-size: 12px; padding: 0; }

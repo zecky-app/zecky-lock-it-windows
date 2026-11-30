@@ -23,7 +23,7 @@ window.__calls = [];
     switch (cmd) {
       case "wallet_overview": return overview();
       case "first_run": return { terms_accepted: true, tour_seen: true };
-      case "lock_rules": return { phase: { phase: "none" }, ask_on_start: false, contacts: [], only_saved: false, security_keys: [], log: [], time_lock_hours: 0 };
+      case "lock_rules": return { phase: { phase: "none" }, ask_on_start: false, contacts: m.contacts || [], only_saved: false, security_keys: [], log: [], time_lock_hours: 0 };
       case "wallet_activity": return m.activity || [];
       case "lock_log": return m.lockLog || [];
       case "wallet_receive": return { address: "u1shieldedexample", qr: "<svg xmlns='http://www.w3.org/2000/svg'/>" };
@@ -55,6 +55,59 @@ window.__calls = [];
       case "go_max_view": return m.goMax;
       case "settings_get": return { settings: { tor: true, wait: 0 }, reading_from: "zec.rocks", version: "0.1.5" };
       case "wallet_prepare": return { to: args.to, amount: 1000000, fee: 15000, total: 1015000 };
+      // Several recipients (Lock it Mac build 18): the Rust side's rules, simplified.
+      case "wallet_read_request": {
+        const text = args.text.trim();
+        if (/address\.(1|2)=/.test(text)) {
+          const fields = {};
+          const [path, query] = text.slice(6).split("?");
+          if (path) fields["address.0"] = path;
+          for (const pair of (query || "").split("&")) { const [k, v] = pair.split("="); fields[k.includes(".") ? k : k + ".0"] = v; }
+          const idx = [...new Set(Object.keys(fields).map((k) => Number(k.split(".")[1])))].sort((a, b) => a - b);
+          return { single: null, rows: idx.map((i) => ({ to: fields["address." + i], amount: fields["amount." + i] || "", note: fields["memo." + i] ? atob(fields["memo." + i]) : "", note_bytes: null })) };
+        }
+        return { single: { address: text.slice(6).split("?")[0], amount: null, memo: null }, rows: null };
+      }
+      case "wallet_check_rows": {
+        let n = 0;
+        return args.rows.map((r) => {
+          if (!r.to.trim() && !r.amount.trim() && !r.note) return null;
+          n += 1;
+          const named = (m.contacts || []).some((c) => c.name.toLowerCase() === r.to.trim().toLowerCase());
+          if (!r.to.trim()) return `Recipient ${n} has no address.`;
+          if (!r.to.startsWith("u1") && !named) return `Recipient ${n} is not a valid Zcash address or a saved name.`;
+          if (!(Number(r.amount.replace(",", ".")) > 0)) return `Recipient ${n}: enter the amount in ZEC as a number above zero, like 0.25 (at most 8 decimals).`;
+          return null;
+        });
+      }
+      case "wallet_rows_from_text": {
+        const text = args.text.trim();
+        if (args.list) {
+          const rows = [];
+          const lines = text.split(/\r?\n/);
+          for (let i = 0; i < lines.length; i++) {
+            const line = lines[i].trim();
+            if (!line || line.startsWith("#") || (rows.length === 0 && /address/i.test(line))) continue;
+            const [to, amount, note] = line.split(/\s*[,;\t]\s*/);
+            if (!(Number(amount) > 0)) throw { message: `Line ${i + 1} of the list: "${amount}" is not an amount in ZEC above zero. Nothing was added.` };
+            rows.push({ to, amount, note: note || "", note_bytes: null });
+          }
+          return rows;
+        }
+        const tokens = text.split(/[\s,;]+/).filter(Boolean);
+        return tokens.length > 1 && tokens.every((t) => t.startsWith("u1")) ? tokens.map((t) => ({ to: t, amount: "", note: "", note_bytes: null })) : null;
+      }
+      case "wallet_prepare_batch": {
+        m.batch = args.rows;
+        const filled = args.rows.filter((r) => r.to || r.amount);
+        const lines = filled.map((r) => {
+          const c = (m.contacts || []).find((x) => x.name.toLowerCase() === r.to.toLowerCase());
+          return { to: c ? c.name : r.to, address: c ? c.address : r.to, amount: Math.round(Number(r.amount.replace(",", ".")) * 1e8), note: r.note || null };
+        });
+        const amount = lines.reduce((a, l) => a + l.amount, 0);
+        return { lines, amount, fee: 20000, total: amount + 20000 };
+      }
+      case "wallet_paid_lines": return m.paidLines || [];
       case "keyring_layout": m.hidden = args.hidden; return null;
       case "keyring_select": m.current = args.id; return null;
       case "price_get": return { usd: 40, eur: 37 };
