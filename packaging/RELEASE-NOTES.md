@@ -1,25 +1,47 @@
-# Zecky Lock it for Windows 0.1.0 beta 8
+# Zecky Lock it for Windows 0.1.0 beta 9
 
 A calm, self-custody Zcash wallet for Windows, with Go Max: your own pruned Zcash
 node, optional, on your PC. Free and open source (Apache-2.0).
 **Beta: use small amounts only (under 0.1 ZEC).**
 
-Install it over beta 7: your wallet and Go Max's data stay. The node updates its
-data to a new format the first time it starts, then carries on where it was (no new
-sync). This step is one way: beta 7 cannot open the updated data afterwards.
+Install it over beta 8: your wallet and Go Max's data stay, and the node carries on
+where it is (no new sync).
 
 ## Downloads
 
 | File | What |
 |---|---|
-| `ZeckyLockIt-0.1.0-beta.8-setup.exe` | Installer. Per-user, no admin rights needed. |
-| `ZeckyLockIt-0.1.0-beta.8-portable.zip` | The same app as a folder: unzip and run `Zecky Lock it.exe`. |
+| `ZeckyLockIt-0.1.0-beta.9-setup.exe` | Installer. Per-user, no admin rights needed. |
+| `ZeckyLockIt-0.1.0-beta.9-portable.zip` | The same app as a folder: unzip and run `Zecky Lock it.exe`. |
 | `SHA256SUMS.txt`, `SHA256SUMS.txt.asc` | Checksums, and my signature on them. |
 | `zecky-release-key.asc` | My public signing key. Fingerprint: `5FAF 9FC6 6F04 5B5F 7148 4960 77EB 552B C4BF DDD8`. |
 
 **Check before you run it:** see `VERIFY.txt`.
 
 Needs Windows 10 (1903+) or 11, x64. Go Max needs about 30 GB free.
+
+## What's new in beta 9
+
+The same as Lock it for Mac (build 18):
+
+- **Pay several recipients in one transaction.** Up to 50, all of them or none:
+  Send › Several recipients, or Settings › Business › Pay several recipients. Type
+  the rows, pick names from the address book, paste many addresses at once, set the
+  same amount for each, or import a list (one payment per line: address, amount in
+  ZEC, note). Every row is checked; the receipt shows each one, exact to the zat,
+  before anything is sent. A ZIP-321 request for several recipients (address.2,
+  amount.2, …), which beta 8 refused, now opens the same screen and is paid in full
+  or not at all.
+- **Activity:** such a payment is one line ("Sent to 3 recipients") that opens to
+  every recipient with amount and note; the CSV export has a row for each, with the
+  fee on the first.
+- **Settings › Business** is a calm list: Pay several recipients, Watch a wallet,
+  Viewing key, Bookkeeping, each on its own page.
+- Fix: the viewing key's QR code shows above the key text, in view on a laptop
+  screen.
+- Clearer message for a payment request Lock it cannot read.
+
+Same node as beta 8: Zakura 1.9.0 and the NU7 build of Zaino.
 
 ## What's new in beta 8
 
