@@ -746,6 +746,69 @@ impl Wallet {
         Ok(PreparedPayment { proposal: Planned::Notes(proposal), account, amount, fee, to: to.trim().to_owned() })
     }
 
+    /// Works out one payment to every recipient in `payments` (already read
+    /// and checked, see [`crate::batch`]), as Lock it Mac's planBatch: one
+    /// transaction, or nothing. Never a request paid in part.
+    pub fn prepare_batch(&self, payments: &[crate::batch::RequestPayment]) -> Result<PreparedPayment> {
+        let mut db = self.db()?;
+        let account = self.account(&db)?;
+        let mut list = Vec::new();
+        let mut total: u64 = 0;
+        for (i, p) in payments.iter().enumerate() {
+            let n = i + 1;
+            let address: zcash_address::ZcashAddress =
+                p.address.trim().parse().map_err(|_| Error::Address(crate::batch::BatchProblem::BadAddress(n).to_string()))?;
+            let zats = p.amount.as_deref().and_then(crate::batch::zats_of).filter(|&z| z > 0)
+                .ok_or_else(|| Error::Address(format!("Payment {n} has no valid amount. Nothing was sent.")))?;
+            total = total.checked_add(zats).ok_or_else(|| Error::Address("the amounts add up to more than ZEC allows".into()))?;
+            let value = Zatoshis::from_u64(zats).map_err(|_| Error::Address(format!("Payment {n} has no valid amount. Nothing was sent.")))?;
+            let memo = match p.memo_bytes.as_deref().filter(|b| !b.is_empty()) {
+                Some(bytes) => Some(MemoBytes::from_bytes(bytes).map_err(|_| Error::Address(format!("Payment {n}: the note is too long (512 bytes at most). Nothing was sent.")))?),
+                None => None,
+            };
+            let payment = Payment::new(address, Some(value), memo, None, None, vec![])
+                .map_err(|_| Error::Address(crate::batch::BatchProblem::NoteToPublic(n).to_string()))?;
+            list.push(payment);
+        }
+        let request = TransactionRequest::new(list).map_err(|e| Error::Address(e.to_string()))?;
+        let change = MultiOutputChangeStrategy::new(
+            StandardFeeRule::Zip317,
+            None,
+            ShieldedPool::Orchard,
+            DustOutputPolicy::default(),
+            SplitPolicy::with_min_output_value(NonZeroUsize::new(4).unwrap(), Zatoshis::const_from_u64(1000_0000)),
+        );
+        let selector = GreedyInputSelector::new();
+        let proposal = propose_transfer::<_, _, _, _, Infallible>(
+            &mut db,
+            &MainNetwork,
+            account,
+            &selector,
+            &change,
+            request,
+            ConfirmationsPolicy::default(),
+            &Default::default(),
+            None,
+            None,
+        )
+        .map_err(|e| {
+            let text = e.to_string();
+            if text.to_lowercase().contains("insufficient") { Error::InsufficientFunds(text) } else { other(text) }
+        })?;
+        // One transaction, or nothing: never a request paid in part.
+        if proposal.steps().len() != 1 {
+            return Err(Error::Address(crate::batch::BatchProblem::SeveralTransactions.to_string()));
+        }
+        let fee: u64 = proposal.steps().iter().map(|step| step.balance().fee_required().into_u64()).sum();
+        Ok(PreparedPayment {
+            proposal: Planned::Notes(proposal),
+            account,
+            amount: total,
+            fee,
+            to: format!("{} recipients", payments.len()),
+        })
+    }
+
     /// "Move it to Ironwood": everything in the old Orchard pool, to this
     /// wallet's own internal Orchard receiver, which since NU6.3 lands in
     /// Ironwood. The same call as the Zecky engine's turnstile
@@ -950,7 +1013,10 @@ impl Wallet {
             .prepare(
                 "SELECT txid, mined_height, account_balance_delta, block_time, expired_unmined, fee_paid,
                         (SELECT o.to_address FROM v_tx_outputs o
-                          WHERE o.txid = v_transactions.txid AND o.to_address LIKE 'tex1%' LIMIT 1)
+                          WHERE o.txid = v_transactions.txid AND o.to_address LIKE 'tex1%' LIMIT 1),
+                        (SELECT COUNT(*) FROM v_tx_outputs o
+                          WHERE o.txid = v_transactions.txid AND o.from_account_uuid = ?2
+                            AND NOT o.is_change AND o.to_address IS NOT NULL)
                  FROM v_transactions
                  WHERE account_uuid = ?2
                  ORDER BY (mined_height IS NULL) DESC, mined_height DESC
@@ -971,11 +1037,47 @@ impl Wallet {
                     tex_receiver: row.get::<_, Option<String>>(6)?,
                     tex_step: None,
                     title: String::new(),
+                    recipients: row.get::<_, Option<u32>>(7)?,
                 })
             })
             .map_err(db_err)?;
         let list = rows.collect::<std::result::Result<Vec<_>, _>>().map_err(db_err)?;
         Ok(Activity::mark(list))
+    }
+
+    /// Who a sent transaction paid and how much, change left out: for the
+    /// details of a payment to several recipients in Activity and the CSV.
+    /// Shielded outputs are shuffled, so the order may differ from the request.
+    pub fn paid_lines(&self, txid: &str) -> Result<Vec<PaidLine>> {
+        let account = {
+            let db = self.db()?;
+            self.account(&db)?
+        };
+        let mut raw: Vec<u8> = (0..txid.len() / 2)
+            .map(|i| u8::from_str_radix(&txid[2 * i..2 * i + 2], 16))
+            .collect::<std::result::Result<_, _>>()
+            .map_err(|_| other("that is not a transaction id"))?;
+        raw.reverse();
+        let conn = rusqlite::Connection::open(self.db_path()).map_err(db_err)?;
+        conn.busy_timeout(std::time::Duration::from_secs(15)).map_err(db_err)?;
+        let mut statement = conn
+            .prepare(
+                "SELECT to_address, value, memo FROM v_tx_outputs
+                 WHERE txid = ?1 AND from_account_uuid = ?2 AND NOT is_change AND to_address IS NOT NULL
+                 ORDER BY output_pool, output_index",
+            )
+            .map_err(db_err)?;
+        let rows = statement
+            .query_map(rusqlite::params![raw, account.expose_uuid().as_bytes().to_vec()], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?, row.get::<_, Option<Vec<u8>>>(2)?))
+            })
+            .map_err(db_err)?;
+        let mut lines = Vec::new();
+        for found in rows {
+            let (address, value, memo) = found.map_err(db_err)?;
+            lines.push(PaidLine { address, amount: value.max(0) as u64, note: memo.as_deref().and_then(memo_text) });
+        }
+        Ok(lines)
     }
 
     /// The newest payment lines of every wallet on this PC, for the arrival
@@ -1087,8 +1189,23 @@ pub struct Activity {
     pub tex_receiver: Option<String>,
     /// 1 or 2: which step of a TEX payment this is.
     pub tex_step: Option<u8>,
-    /// "Locked", "Released", "TEX payment" or "TEX payment · forwarding fee".
+    /// "Locked", "Released", "Sent to N recipients", "TEX payment" or "TEX
+    /// payment · forwarding fee".
     pub title: String,
+    /// For a payment out: how many recipients it paid (outputs to an
+    /// address, change left out). More than 1: a payment to several.
+    pub recipients: Option<u32>,
+}
+
+/// One recipient of a sent transaction, from the wallet's own data.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct PaidLine {
+    /// The address paid.
+    pub address: String,
+    /// What it got, in zatoshis.
+    pub amount: u64,
+    /// The note that went with it, if text.
+    pub note: Option<String>,
 }
 
 /// A payment line of one wallet, for the arrival message: every wallet on
@@ -1260,8 +1377,12 @@ impl Activity {
                 Some(1) => "TEX payment".into(),
                 Some(2) => "TEX payment · forwarding fee".into(),
                 _ if item.change > 0 => "Locked".into(),
+                _ if item.recipients.is_some_and(|n| n > 1) => format!("Sent to {} recipients", item.recipients.unwrap_or(0)),
                 _ => "Released".into(),
             };
+            if item.change > 0 {
+                item.recipients = None;
+            }
         }
         items
     }
@@ -1278,7 +1399,7 @@ mod tex_tests {
     use super::Activity;
 
     fn item(change: i64, height: Option<u32>, time: Option<i64>, fee: u64, tex: Option<&str>) -> Activity {
-        Activity { txid: String::new(), height, change, time, expired: false, fee: Some(fee), tex_receiver: tex.map(String::from), tex_step: None, title: String::new() }
+        Activity { txid: String::new(), height, change, time, expired: false, fee: Some(fee), tex_receiver: tex.map(String::from), tex_step: None, title: String::new(), recipients: None }
     }
 
     /// Seen 21 Nov 2026 on Mac: step 2 of a TEX payment showed as "Sent −0.000 ZEC".
@@ -1525,6 +1646,19 @@ mod tests {
     fn incoming_reads_the_wallet_database() {
         let (_dir, wallet, _seed) = fresh();
         assert!(wallet.incoming(200).unwrap().is_empty());
+    }
+
+    /// The several-recipients queries run on the real wallet database.
+    #[test]
+    fn activity_and_paid_lines_read_the_wallet_database() {
+        let (_dir, wallet, _seed) = fresh();
+        assert!(wallet.activity(200).unwrap().is_empty());
+        assert!(wallet.paid_lines("ab12").unwrap().is_empty());
+        assert!(wallet.paid_lines("zz").is_err());
+        // Without funds, paying several says so; nothing is half done.
+        let pay = |a: &str| crate::batch::RequestPayment { address: a.into(), amount: Some("0.001".into()), ..Default::default() };
+        let address = wallet.receive_address().unwrap();
+        assert!(wallet.prepare_batch(&[pay(&address), pay(&address)]).is_err());
     }
 
     /// A sync pass stops when its time is up and says more is left; a

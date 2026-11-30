@@ -53,6 +53,30 @@ pub fn row(item: &Activity, memo: Option<String>) -> Row {
     Row { time: item.time, received, description, amount, fee, status, block: item.height, memo, txid: item.txid.clone() }
 }
 
+/// A payment to several recipients, one row each: who (a saved name, or the
+/// full address), what they got and their note. The fee is on the first row
+/// only, so the amounts and fees add up to what left the wallet; every row
+/// has the same transaction ID (Lock it Mac's ActivityCSV.rows, build 18).
+pub fn rows(item: &Activity, lines: &[crate::PaidLine], name: impl Fn(&str) -> Option<String>) -> Vec<Row> {
+    let base = row(item, None);
+    let n = lines.len();
+    lines
+        .iter()
+        .enumerate()
+        .map(|(i, line)| Row {
+            time: base.time,
+            received: false,
+            description: format!("Sent to {n} recipients · {} of {n} · {}", i + 1, name(&line.address).unwrap_or_else(|| line.address.clone())),
+            amount: line.amount,
+            fee: if i == 0 { base.fee } else { None },
+            status: base.status,
+            block: base.block,
+            memo: line.note.clone(),
+            txid: base.txid.clone(),
+        })
+        .collect()
+}
+
 /// 8 decimals, no rounding: 123456789 zatoshi is 1.23456789.
 pub fn zec(zatoshi: u64) -> String {
     format!("{}.{:08}", zatoshi / 100_000_000, zatoshi % 100_000_000)
@@ -153,6 +177,30 @@ pub fn today(now: i64, offset: i32) -> (i64, u32, u32) {
 mod tests {
     use super::*;
 
+    /// Lock it Mac's testActivityCSV, the several-recipients part.
+    #[test]
+    fn a_payment_to_several_is_a_row_per_recipient_with_the_fee_once() {
+        let mut item = activity(-(30_000 + 20_000 + 10_000 + 20_000), Some(20_000), Some(3_600_000), None, "Sent to 3 recipients");
+        item.recipients = Some(3);
+        let lines = vec![
+            crate::PaidLine { address: "u1aaa".into(), amount: 30_000, note: Some("Rent".into()) },
+            crate::PaidLine { address: "u1bbb".into(), amount: 20_000, note: None },
+            crate::PaidLine { address: "u1ccc".into(), amount: 10_000, note: Some("=cmd".into()) },
+        ];
+        let out = rows(&item, &lines, |a| (a == "u1bbb").then(|| "Bob".to_owned()));
+        assert_eq!(out.len(), 3);
+        assert_eq!(out[0].description, "Sent to 3 recipients · 1 of 3 · u1aaa");
+        assert_eq!(out[1].description, "Sent to 3 recipients · 2 of 3 · Bob");
+        assert_eq!(out.iter().map(|r| r.fee).collect::<Vec<_>>(), [Some(20_000), None, None]);
+        // Amounts + fee add up to what left the wallet; one txid.
+        let left: u64 = out.iter().map(|r| r.amount + r.fee.unwrap_or(0)).sum();
+        assert_eq!(left, item.change.unsigned_abs());
+        assert!(out.iter().all(|r| r.txid == item.txid && r.block == Some(3_600_000)));
+        // The note travels per row, with the formula guard.
+        let text = line(&out[2], 0);
+        assert!(text.contains(",'=cmd,"), "{text}");
+    }
+
     fn activity(change: i64, fee: Option<u64>, height: Option<u32>, tex_step: Option<u8>, title: &str) -> Activity {
         Activity {
             txid: "ab12".into(),
@@ -164,6 +212,7 @@ mod tests {
             tex_receiver: tex_step.map(|_| "tex1x".into()),
             tex_step,
             title: title.into(),
+            recipients: None,
         }
     }
 
