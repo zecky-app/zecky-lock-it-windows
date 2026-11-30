@@ -821,7 +821,19 @@ pub async fn wallet_export_csv(
     tauri::async_runtime::spawn_blocking(move || -> CommandResult<Option<(String, bool)>> {
         let activity = wallet.activity(100_000)?;
         let memos = wallet.memos()?;
-        let rows: Vec<_> = activity.iter().map(|item| lockit_wallet::csv::row(item, memos.get(&item.txid).cloned())).collect();
+        let (contacts, _) = saved_contacts(&app);
+        let mut rows = Vec::new();
+        for item in &activity {
+            // A payment to several recipients: a row for each (Mac build 18).
+            if item.recipients.is_some_and(|n| n > 1) {
+                let lines = wallet.paid_lines(&item.txid).unwrap_or_default();
+                if lines.len() > 1 {
+                    rows.extend(lockit_wallet::csv::rows(item, &lines, |a| name_of(&contacts, a)));
+                    continue;
+                }
+            }
+            rows.push(lockit_wallet::csv::row(item, memos.get(&item.txid).cloned()));
+        }
         let bytes = lockit_wallet::csv::file(&rows, |time| time.and_then(|t| offsets.get(&t.to_string()).copied()).unwrap_or(today_offset));
         let file_name = lockit_wallet::csv::file_name(&name, lockit_wallet::csv::today(now(), today_offset));
         let Some(path) = app.dialog().file().set_file_name(&file_name).add_filter("CSV", &["csv"]).blocking_save_file() else {
@@ -927,6 +939,147 @@ pub async fn wallet_prepare(
     let view = Prepared { to: payment.to.clone(), amount: payment.amount, fee: payment.fee, total: payment.amount + payment.fee };
     *slot.prepared.lock().map_err(|_| problem("the app is in an unknown state"))? = Some(payment);
     Ok(view)
+}
+
+/// The saved addresses (name, address), readable without opening the lock.
+fn saved_contacts(app: &AppHandle) -> (Vec<(String, String)>, bool) {
+    match read_lock(app).ok().flatten() {
+        Some(v) => (v.policy.contacts.iter().map(|c| (c.name.clone(), c.address.clone())).collect(), v.policy.only_saved),
+        None => (Vec::new(), false),
+    }
+}
+
+/// The address saved under this name (any case).
+fn address_named(contacts: &[(String, String)], name: &str) -> Option<String> {
+    let n = name.trim().to_lowercase();
+    contacts.iter().find(|(saved, _)| saved.to_lowercase() == n).map(|(_, a)| a.clone())
+}
+
+/// The name an address is saved under.
+fn name_of(contacts: &[(String, String)], address: &str) -> Option<String> {
+    contacts.iter().find(|(_, a)| a == address.trim()).map(|(n, _)| n.clone())
+}
+
+/// A pasted request: one recipient (the normal Send form), or several (the
+/// several-recipients screen, rows to check or change).
+#[derive(Serialize)]
+pub struct ReadRequest {
+    single: Option<lockit_wallet::PaymentRequest>,
+    rows: Option<Vec<lockit_wallet::batch::BatchRow>>,
+}
+
+/// Reads a payment request ("zcash:..."). A request for several recipients
+/// is read in full, every field checked, or refused as a whole (Lock it Mac
+/// build 18).
+#[tauri::command]
+pub fn wallet_read_request(app: AppHandle, text: String) -> CommandResult<ReadRequest> {
+    match lockit_wallet::batch::batch_from(&text) {
+        Ok(Some(payments)) => {
+            let (contacts, _) = saved_contacts(&app);
+            Ok(ReadRequest { single: None, rows: Some(lockit_wallet::batch::rows_from(&payments, |a| name_of(&contacts, a))) })
+        }
+        Ok(None) => Ok(ReadRequest { single: Some(lockit_wallet::parse_payment_request(&text).map_err(|e| problem(e.to_string().replace("this is not a Zcash address Lock it can pay: ", "")))?), rows: None }),
+        Err(problem_) => Err(problem(problem_.to_string())),
+    }
+}
+
+/// For each row, what is wrong with it (if anything), for the red marks on
+/// the several-recipients screen. Row numbers count the filled rows.
+#[tauri::command]
+pub fn wallet_check_rows(app: AppHandle, rows: Vec<lockit_wallet::batch::BatchRow>) -> Vec<Option<String>> {
+    let (contacts, _) = saved_contacts(&app);
+    let mut number = 0;
+    rows.iter()
+        .map(|row| {
+            if row.is_empty() {
+                return None;
+            }
+            number += 1;
+            lockit_wallet::batch::row_problem(row, number, &|t| address_named(&contacts, t), &|t| lockit_wallet::is_valid_address(t))
+                .map(|p| p.to_string())
+        })
+        .collect()
+}
+
+/// Several recipients pasted into one field, or a list to import (file or
+/// clipboard text): rows, or `None` for one recipient. One bad line refuses
+/// the whole list.
+#[tauri::command]
+pub fn wallet_rows_from_text(text: String, list: bool) -> CommandResult<Option<Vec<lockit_wallet::batch::BatchRow>>> {
+    if list {
+        return Ok(Some(lockit_wallet::batch::import_list(&text).map_err(|e| problem(e.to_string()))?));
+    }
+    lockit_wallet::batch::pasted(&text, &|t| lockit_wallet::is_valid_address(t)).map_err(|e| problem(e.to_string()))
+}
+
+/// One recipient on the receipt.
+#[derive(Serialize)]
+pub struct PreparedLine {
+    /// A saved name, or the address.
+    to: String,
+    address: String,
+    amount: u64,
+    note: Option<String>,
+}
+
+/// A payment to several recipients, worked out (nothing signed or sent).
+#[derive(Serialize)]
+pub struct PreparedBatch {
+    lines: Vec<PreparedLine>,
+    amount: u64,
+    fee: u64,
+    total: u64,
+}
+
+/// Works out one payment to every row: all of them, or none (Lock it Mac's
+/// planBatch). Only with Lock it's own key, not with a signing device.
+#[tauri::command]
+pub async fn wallet_prepare_batch(
+    app: AppHandle,
+    slot: State<'_, WalletSlot>,
+    rows: Vec<lockit_wallet::batch::BatchRow>,
+) -> CommandResult<PreparedBatch> {
+    check_waiting_payment(&app, &slot)?;
+    let (contacts, only_saved) = saved_contacts(&app);
+    let payments = lockit_wallet::batch::request_from_rows(&rows, &|t| address_named(&contacts, t), &|t| lockit_wallet::is_valid_address(t))
+        .map_err(|e| problem(e.to_string()))?;
+    lockit_wallet::batch::check_batch(&payments, only_saved, &|a| name_of(&contacts, a).is_some()).map_err(|e| problem(e.to_string()))?;
+    let wallet = wallet(&app)?;
+    let current = load_settings(&app).current;
+    if current.is_some() && wallet.accounts().unwrap_or_default().iter().any(|a| Some(&a.id) == current.as_ref() && a.watch_only) {
+        return Err(problem("Paying several recipients works with Lock it's own key only, not with a signing device. Nothing was sent."));
+    }
+    ready_to_send(&app, &slot, &wallet)?;
+    let for_engine = payments.clone();
+    let payment = tauri::async_runtime::spawn_blocking(move || wallet.prepare_batch(&for_engine))
+        .await
+        .map_err(|e| problem(e.to_string()))??;
+    let lines = payments
+        .iter()
+        .map(|p| PreparedLine {
+            to: name_of(&contacts, &p.address).unwrap_or_else(|| p.address.clone()),
+            address: p.address.clone(),
+            amount: p.amount.as_deref().and_then(lockit_wallet::batch::zats_of).unwrap_or(0),
+            note: p.memo.clone(),
+        })
+        .collect();
+    let view = PreparedBatch { lines, amount: payment.amount, fee: payment.fee, total: payment.amount + payment.fee };
+    *slot.prepared.lock().map_err(|_| problem("the app is in an unknown state"))? = Some(payment);
+    Ok(view)
+}
+
+/// Who a sent payment paid, for the details of a payment to several.
+#[tauri::command]
+pub async fn wallet_paid_lines(app: AppHandle, txid: String) -> CommandResult<Vec<PreparedLine>> {
+    let wallet = wallet(&app)?;
+    let (contacts, _) = saved_contacts(&app);
+    let lines = tauri::async_runtime::spawn_blocking(move || wallet.paid_lines(&txid))
+        .await
+        .map_err(|e| problem(e.to_string()))??;
+    Ok(lines
+        .into_iter()
+        .map(|l| PreparedLine { to: name_of(&contacts, &l.address).unwrap_or_else(|| l.address.clone()), address: l.address, amount: l.amount, note: l.note })
+        .collect())
 }
 
 /// A payment that the network accepted.
