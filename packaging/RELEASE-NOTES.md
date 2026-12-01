@@ -37,6 +37,15 @@ The same as Lock it for Mac (build 18):
   fee on the first.
 - **Settings › Business** is a calm list: Pay several recipients, Watch a wallet,
   Viewing key, Bookkeeping, each on its own page.
+- **The value of your balance, also over Tor** (as Lock it Mac build 17). CoinGecko
+  alone often refused requests from Tor, so no value showed with Tor sending on.
+  Now, about every 15 minutes, Lock it asks two of CoinPaprika, Kraken, Coinbase
+  and CoinGecko, picked at random, each over its own Tor connection, and shows a
+  price only when they agree within 2%; a third decides a disagreement. The last
+  agreed price stays, also after a restart, with its age once it is older than an
+  hour. Settings › Display says which two agreed and when.
+- Fix: while Go Max catches up, its page says Lock it reads from zec.rocks, not
+  Go Max's own 127.0.0.1 address.
 - Fix: the viewing key's QR code shows above the key text, in view on a laptop
   screen.
 - Clearer message for a payment request Lock it cannot read.

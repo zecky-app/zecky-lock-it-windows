@@ -399,6 +399,7 @@ pub fn run() {
             wallet::wallet_paid_lines,
             wallet::wallet_plan_move,
             wallet::price_get,
+            wallet::price_last,
             wallet::wallet_do_move,
             go_max::go_max_view,
             go_max::go_max_start,

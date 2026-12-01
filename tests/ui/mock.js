@@ -15,7 +15,7 @@ window.__calls = [];
     balance: { spendable: 2240000, pending: 0, total: 2240000, scanned_height: m.scanned || 3600000, chain_tip: 3600000, progress: 1, birthday: 3100000, scan_from: m.scanFrom || 3100000, to_scan: m.toScan || [], orchard: m.orchard || 0, ironwood: 0, sapling: 0, transparent: m.transparent || 0 },
     sync: { state: m.syncing ? "syncing" : "up_to_date", server: "zec.rocks", problem: null, older: Boolean(m.older) }, unsent: false,
     pace: m.pace || { open: 0, minutes: null, newest_checked: true, own_checked: true }, lock_open: m.lockOpen, problems: [],
-    settings: { server: null, tor: true, wait: 0, ask_on_start: false, current: m.current, names: {}, order: [], hidden: m.hidden },
+    settings: { server: m.server || null, tor: true, wait: 0, ask_on_start: false, current: m.current, names: {}, order: [], hidden: m.hidden },
     wallets: m.wallets,
   });
   window.__TAURI__ = { event: { listen: async () => () => {} }, core: { invoke: async (cmd, args) => {
@@ -110,7 +110,8 @@ window.__calls = [];
       case "wallet_paid_lines": return m.paidLines || [];
       case "keyring_layout": m.hidden = args.hidden; return null;
       case "keyring_select": m.current = args.id; return null;
-      case "price_get": return { usd: 40, eur: 37 };
+      case "price_get": return m.noPrice ? null : { rates: { usd: 40, eur: 37, btc: 0.0005 }, age: m.priceAge || null, sources: ["CoinPaprika", "Coinbase"], over_tor: true, at: 1796000000 };
+      case "price_last": return m.lastPrice || null;
       case "go_max_prefs": return m.prefs || { plugged_in_only: false, has_battery: false, checked: true, paused: false };
       case "go_max_check_computer": return m.check;
       case "go_max_drives": if (!m.drives) throw "no drives"; return m.drives;

@@ -1403,31 +1403,102 @@ pub fn wallet_parse_request(text: String) -> CommandResult<lockit_wallet::Paymen
     Ok(lockit_wallet::parse_payment_request(&text)?)
 }
 
-/// The price of 1 ZEC in USD, EUR and BTC, from CoinGecko. Only asked when
-/// the owner chose a currency (Settings › Display); CoinGecko sees a price
-/// request, never anything about the wallet. While Tor sending is on, it is
-/// asked over Tor, never in the clear (Lock it Mac, 22 Nov 2026); if Tor
-/// does not answer, the last price stays.
-#[tauri::command]
-pub async fn price_get(app: AppHandle) -> CommandResult<std::collections::HashMap<String, f64>> {
-    if load_settings(&app).tor {
-        let wallet = wallet(&app)?;
-        return tauri::async_runtime::spawn_blocking(move || runtime().block_on(wallet.price_over_tor()).map_err(|e| problem(e.to_string())))
-            .await
-            .map_err(|e| problem(e.to_string()))?;
+/// The last accepted price, kept across restarts: only a price per
+/// currency and its time, nothing about a wallet (docs/PRICE.md).
+const PRICE_FILE: &str = "price.json";
+
+/// Sources that refused, skipped for an hour on this PC.
+static PRICE_SKIPPED: std::sync::Mutex<Vec<(lockit_wallet::price::Source, i64)>> = std::sync::Mutex::new(Vec::new());
+
+/// What the home screen and Settings › Display show.
+#[derive(Serialize)]
+pub struct PriceView {
+    rates: std::collections::HashMap<String, f64>,
+    /// "3 h ago" once older than an hour.
+    age: Option<String>,
+    /// "From CoinPaprika and Coinbase, over Tor, 10:42" (the time is the
+    /// UI's to write in local time).
+    sources: Vec<String>,
+    over_tor: bool,
+    at: i64,
+}
+
+fn price_view(accepted: &lockit_wallet::price::Accepted) -> PriceView {
+    PriceView {
+        rates: accepted.rates.clone(),
+        age: lockit_wallet::price::age_text(accepted.at, now()),
+        sources: accepted.sources.iter().map(|s| s.name().to_owned()).collect(),
+        over_tor: accepted.over_tor,
+        at: accepted.at,
     }
-    tauri::async_runtime::spawn_blocking(|| {
+}
+
+/// The last accepted price, without asking anyone (for a fast start).
+#[tauri::command]
+pub fn price_last(app: AppHandle) -> Option<PriceView> {
+    let path = data_dir(&app).ok()?.join(PRICE_FILE);
+    let accepted: lockit_wallet::price::Accepted = serde_json::from_slice(&fs::read(path).ok()?).ok()?;
+    Some(price_view(&accepted))
+}
+
+/// One round of the price (docs/PRICE.md, as Lock it Mac build 17): two
+/// sources picked at random among those offering `currency`, accepted only
+/// when they agree within 2% (a third decides a disagreement). Only asked
+/// when the owner chose a currency (Settings › Display). While Tor sending
+/// is on, every request goes over Tor on a circuit of its own, never in the
+/// clear. The last accepted price stays when a round accepts nothing.
+#[tauri::command]
+pub async fn price_get(app: AppHandle, currency: String) -> CommandResult<Option<PriceView>> {
+    use lockit_wallet::price::{self, Source};
+    let over_tor = load_settings(&app).tor;
+    let wallet = wallet(&app)?;
+    let path = data_dir(&app)?.join(PRICE_FILE);
+    let accepted = tauri::async_runtime::spawn_blocking(move || -> Option<price::Accepted> {
+        let now = now();
+        let skipped: Vec<Source> = PRICE_SKIPPED
+            .lock()
+            .map(|mut list| {
+                list.retain(|(_, until)| *until > now);
+                list.iter().map(|(s, _)| *s).collect()
+            })
+            .unwrap_or_default();
+        let mut seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(7) | 1;
+        let mut random = |n: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % n.max(1) as u64) as usize
+        };
+        let order = price::pick(&currency, &|s| skipped.contains(&s), &mut random);
+        let tor = if over_tor { runtime().block_on(wallet.price_tor()).ok() } else { None };
+        if over_tor && tor.is_none() {
+            return None; // Never in the clear by itself.
+        }
         let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(20)).build();
-        let json: serde_json::Value = agent
-            .get(lockit_wallet::PRICE_URL)
-            .call()
-            .map_err(|e| problem(format!("the price could not be fetched: {e}")))?
-            .into_json()
-            .map_err(|e| problem(format!("the price could not be read: {e}")))?;
-        lockit_wallet::rates_from(&json).map_err(|e| problem(e.to_string()))
+        let mut ask = |source: Source| -> Option<std::collections::HashMap<String, f64>> {
+            let json = match &tor {
+                Some(tor) => runtime().block_on(tor.get_json(source.url())).ok()?,
+                None => agent.get(source.url()).call().ok()?.into_json::<serde_json::Value>().ok()?,
+            };
+            source.rates(&json)
+        };
+        let (found, refused) = price::round(&currency, &order, &mut ask);
+        if let Ok(mut list) = PRICE_SKIPPED.lock() {
+            list.extend(refused.into_iter().map(|s| (s, now + price::SKIP_SECONDS)));
+        }
+        found.map(|(sources, rates)| price::Accepted { rates, sources, at: now, over_tor })
     })
     .await
-    .map_err(|e| problem(e.to_string()))?
+    .map_err(|e| problem(e.to_string()))?;
+    match accepted {
+        Some(accepted) => {
+            if let Ok(bytes) = serde_json::to_vec(&accepted) {
+                let _ = fs::write(&path, bytes);
+            }
+            Ok(Some(price_view(&accepted)))
+        }
+        None => Ok(price_last(app)),
+    }
 }
 
 /// Looks for new blocks now.
@@ -1575,6 +1646,7 @@ pub async fn wallet_erase(app: AppHandle, window: WebviewWindow, slot: State<'_,
     let _ = fs::remove_file(dir.join("keyring.json"));
     // Which payments had a message: history of these wallets too.
     let _ = fs::remove_file(dir.join(ANNOUNCED_FILE));
+    let _ = fs::remove_file(dir.join(PRICE_FILE));
     if let Ok(mut watch) = slot.arrivals.lock() {
         *watch = None;
     }

@@ -55,30 +55,52 @@ function applyTheme() {
 themeMedia.addEventListener("change", applyTheme);
 
 function currency() { return localStorageGet("value.currency") || "none"; }
-let rates = {};
+// The price (docs/PRICE.md, as Lock it Mac build 17): two sources that
+// agree, about every 15 minutes with a random spread; the last accepted price
+// stays, with its age once older than an hour. No error texts.
+let price = null;
 let priceTimer = null;
 async function fetchPrice() {
-  if (currency() === "none") return;
-  try { rates = await invoke("price_get"); } catch { /* keep the last price */ }
+  const c = currency();
+  if (c === "none") return;
+  try {
+    const got = await invoke("price_get", { currency: c });
+    if (got) price = got;
+  } catch { /* keep the last price */ }
   if (typeof overview !== "undefined" && overview) renderHome();
+  if (typeof renderPriceSources === "function") renderPriceSources();
+  clearTimeout(priceTimer);
+  priceTimer = setTimeout(fetchPrice, (13 + Math.random() * 4) * 60 * 1000);
 }
-function restartPrice() {
-  clearInterval(priceTimer);
-  rates = {};
+async function restartPrice() {
+  clearTimeout(priceTimer);
   if (currency() === "none") return;
+  try { price = (await invoke("price_last")) || price; } catch { /* none yet */ }
+  if (typeof overview !== "undefined" && overview) renderHome();
   fetchPrice();
-  priceTimer = setInterval(fetchPrice, 5 * 60 * 1000);
 }
-/// "≈ $34.12", "≈ €31.50", "≈ 0.00031200 BTC", or null when off or unknown.
+/// "From CoinPaprika and Coinbase, over Tor, 10:42" in Settings › Display.
+function renderPriceSources() {
+  const line = $("price-sources");
+  if (!line) return;
+  const on = currency() !== "none" && price && price.sources && price.sources.length === 2;
+  line.hidden = !on;
+  if (!on) return;
+  const time = new Date(price.at * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  line.textContent = `From ${price.sources[0]} and ${price.sources[1]}${price.over_tor ? ", over Tor" : ""}, ${time}.`;
+}
+/// "≈ $34.12", "≈ €31.50", "≈ 0.00031200 BTC" (with "· 3 h ago" once older
+/// than an hour), or null when off or before the first accepted price.
 function valueOf(zats) {
   const c = currency();
-  const rate = rates[c];
+  const rate = price && price.rates && price.rates[c];
   if (c === "none" || !rate) return null;
   const amount = (zats / 1e8) * rate;
-  if (c === "btc") return `≈ ${amount.toLocaleString("en-US", { minimumFractionDigits: 8, maximumFractionDigits: 8 })} BTC`;
+  const age = price.age ? ` · ${price.age}` : "";
+  if (c === "btc") return `≈ ${amount.toLocaleString("en-US", { minimumFractionDigits: 8, maximumFractionDigits: 8 })} BTC${age}`;
   const symbol = c === "usd" ? "$" : "€";
-  if (amount > 0 && amount < 0.01) return `≈ <${symbol}0.01`;
-  return `≈ ${symbol}${amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  if (amount > 0 && amount < 0.01) return `≈ <${symbol}0.01${age}`;
+  return `≈ ${symbol}${amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${age}`;
 }
 
 function group(digits) { return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
@@ -2912,7 +2934,7 @@ for (const chip of document.querySelectorAll("[data-theme-choice]")) {
   chip.addEventListener("click", () => { localStorageSet("theme.mode", chip.dataset.themeChoice); applyTheme(); renderSettings(); });
 }
 for (const chip of document.querySelectorAll("[data-currency]")) {
-  chip.addEventListener("click", () => { localStorageSet("value.currency", chip.dataset.currency); restartPrice(); renderSettings(); if (overview) renderHome(); });
+  chip.addEventListener("click", () => { localStorageSet("value.currency", chip.dataset.currency); restartPrice(); renderSettings(); renderPriceSources(); if (overview) renderHome(); });
 }
 
 for (const chip of document.querySelectorAll("[data-unit]")) {
@@ -3507,7 +3529,7 @@ const CHAPTERS = [
   ], [
     "Payments you send leave over Tor, each on its own connection, to a public Zcash server: it sees a payment arriving from Tor, not this PC's internet address. If Tor cannot connect, the payment waits and you are told. You can switch this off in Settings › Network.",
     "With Go Max up to date, Lock it uses no server at all for reading: it reads the chain from its own node on this PC.",
-    "The value of your balance is off unless you choose a currency. Then CoinGecko is asked for the price every 5 minutes: it never sees anything about your wallet, and while sending over Tor is on, the price is asked over Tor too, so it does not see this PC's internet address either. If Tor does not answer, the last price stays.",
+    "Value is off unless you choose a currency. Then, about every 15 minutes, Lock it asks two price sources picked at random (CoinPaprika, Kraken, Coinbase, CoinGecko) and shows a price only when they agree within 2%. The last agreed price stays, with its age once it is older than an hour. While payments go over Tor (the default), the price does too, each source on a connection of its own, so no source sees this PC's internet address; every Lock it asks the same question, so the currency you chose is not revealed either.",
     "Check for updates (Settings › About) asks GitHub for the newest version, only when you press it: GitHub sees this PC's internet address. Lock it never checks by itself and never downloads an update.",
   ]],
   ["On this PC", "Where your data lives.", [
@@ -3607,9 +3629,13 @@ const GM_WORDS = {
 
 let noPeersSince = 0;
 
+/// The server Lock it reads from while Go Max catches up: the one chosen in
+/// Settings › Network, or zec.rocks when that is Go Max itself (it is not
+/// up to date yet). Never Go Max's own 127.0.0.1 address (Acer, 1 Dec).
 function chosenServerLabel() {
   const server = overview && overview.settings && overview.settings.server;
-  return server ? (server[1] === 443 ? server[0] : `${server[0]}:${server[1]}`) : "zec.rocks";
+  if (!server || ["127.0.0.1", "localhost", "::1"].includes(String(server[0]).toLowerCase())) return "zec.rocks";
+  return server[1] === 443 ? server[0] : `${server[0]}:${server[1]}`;
 }
 
 function showNote(id, text) {
@@ -3617,7 +3643,6 @@ function showNote(id, text) {
   $(id).textContent = text || "";
 }
 /// This node version's last block: a quiet line on the page (as Lock it Mac), and at the
-/// This node version's last block: nothing before it (Go Max just runs), and at the
 /// stop the choice between the server and waiting (never switched silently).
 function renderSupport(view) {
   const support = view.support;

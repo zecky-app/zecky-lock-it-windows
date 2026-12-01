@@ -244,6 +244,36 @@ pub(crate) async fn price_over_tor(tor_dir: &Path) -> Result<std::collections::H
     rates_from(response.body())
 }
 
+/// A Tor client for price requests (docs/PRICE.md): made once per round,
+/// apart from wallet traffic; every request gets its own isolated circuit,
+/// so two sources in a round do not share an exit.
+pub struct PriceTor(tor::Client);
+
+impl PriceTor {
+    /// Connects (at most 3 minutes).
+    pub async fn connect(tor_dir: &Path) -> Result<Self> {
+        std::fs::create_dir_all(tor_dir).map_err(|e| Error::Tor(e.to_string()))?;
+        let tor = tokio::time::timeout(TOR_PATIENCE, tor::Client::create(tor_dir, |_| {}))
+            .await
+            .map_err(|_| Error::Tor("Tor did not connect within 3 minutes".into()))?
+            .map_err(|e| Error::Tor(e.to_string()))?;
+        Ok(Self(tor))
+    }
+
+    /// One JSON answer, on a circuit of its own (at most a minute).
+    pub async fn get_json(&self, url: &str) -> Result<serde_json::Value> {
+        let uri: Uri = url.parse().map_err(|e| Error::Tor(format!("{e}")))?;
+        let response = tokio::time::timeout(
+            Duration::from_secs(60),
+            self.0.isolated_client().http_get_json::<serde_json::Value>(uri, |b| b, 1, |_| None),
+        )
+        .await
+        .map_err(|_| Error::Tor("no answer within a minute".into()))?
+        .map_err(|e| Error::Tor(e.to_string()))?;
+        Ok(response.into_body())
+    }
+}
+
 /// Where the price comes from, the same request as Lock it Mac.
 pub const PRICE_URL: &str = "https://api.coingecko.com/api/v3/simple/price?ids=zcash&vs_currencies=usd,eur,btc";
 

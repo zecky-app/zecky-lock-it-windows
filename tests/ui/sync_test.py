@@ -127,6 +127,16 @@ async def main():
             # The Go Max page is still open from the click above.
             check("Go Max page: the node version's last block", await pg.is_visible("#gm-support") and "3,660,343" in await pg.inner_text("#gm-support"))
             check("button: still quiet", "Update" not in await pg.inner_text("#go-max-coin"))
+            check("no page errors (stop line)", not pg.errors, pg.errors)
+            await pg.close()
+
+            # Go Max chosen as the server but a little behind: Lock it says it
+            # reads from zec.rocks, never Go Max's own 127.0.0.1 (Acer, 1 Dec).
+            pg = await page_with(b, base, {"server": ["127.0.0.1", 8137], "goMax": {"state": "on", "installed": True, "problem": None, "stopped_while_starting": False, "retrying": False, "has_data": True, "status": {"height": 3630087, "headers": 3630544, "peers": 8}, "wallet_ready": True, "support": {"state": {"state": "fine"}, "text": None, "ask": False, "choice": None, "date": None}}})
+            await pg.wait_for_timeout(4500)
+            await pg.click("#go-max-coin"); await pg.wait_for_timeout(600)
+            lead = await pg.inner_text("#sheet-gomax")
+            check("a little behind: reads from zec.rocks, not 127.0.0.1", "reads from zec.rocks" in lead and "127.0.0.1" not in lead, lead[:900])
             await pg.close()
 
             # Everything checked.
