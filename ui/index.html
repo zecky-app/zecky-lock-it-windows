@@ -426,7 +426,9 @@
         <label class="field"><span>Amount</span>
           <span class="amount-row"><input class="input" id="send-amount" inputmode="decimal" placeholder="0.000"><span class="unit-chip">ZEC</span></span>
         </label>
-        <p class="send-available" id="send-available"></p>
+        <div class="send-avail-row"><p class="send-available" id="send-available"></p><button type="button" class="chip" id="send-max" aria-pressed="false">Max</button></div>
+        <p class="small quiet" id="send-max-note" hidden>Everything available, minus the network fee. The exact amount is on the next screen.</p>
+        <label class="check send-fee-row" id="send-fee-row"><input type="checkbox" id="send-fee-included"> <span id="send-fee-text">Include the network fee in this amount</span></label>
         <p class="small beta-warning" id="send-beta" hidden>This is a beta. Please keep amounts small while testing (under 0.1 ZEC).</p>
         <label class="field"><span>Private note (optional)</span><input class="input" id="send-memo" maxlength="512" placeholder="Only the receiver can read this"></label>
       </form>

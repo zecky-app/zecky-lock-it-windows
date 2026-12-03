@@ -823,6 +823,78 @@ impl Wallet {
         Ok(PreparedPayment { proposal: Planned::Notes(proposal), account, amount, fee, to: to.trim().to_owned() })
     }
 
+    /// Max (as Lock it Mac): everything spendable goes to `to`, minus
+    /// exactly the fee, so nothing is left behind.
+    pub fn prepare_max(&self, to: &str, memo: Option<&str>) -> Result<PreparedPayment> {
+        use zcash_client_backend::data_api::{wallet::input_selection::LockedInputPolicy, MaxSpendMode};
+        let mut db = self.db()?;
+        let account = self.account(&db)?;
+        let address: zcash_address::ZcashAddress = to.trim().parse().map_err(|e| Error::Address(format!("{e}")))?;
+        let memo = match memo.filter(|m| !m.trim().is_empty()) {
+            Some(text) => Some(MemoBytes::from_bytes(text.as_bytes()).map_err(|_| Error::Address("the note is too long (512 bytes at most)".into()))?),
+            None => None,
+        };
+        let proposal = zcash_client_backend::data_api::wallet::propose_send_max_transfer::<_, _, _, Infallible>(
+            &mut db,
+            &MainNetwork,
+            account,
+            &[ShieldedPool::Orchard, ShieldedPool::Ironwood, ShieldedPool::Sapling],
+            &StandardFeeRule::Zip317,
+            address,
+            memo,
+            MaxSpendMode::MaxSpendable,
+            ConfirmationsPolicy::default(),
+            &LockedInputPolicy::Exclude,
+            None,
+        )
+        .map_err(|e| {
+            let text = e.to_string();
+            if text.to_lowercase().contains("insufficient") { Error::InsufficientFunds(text) } else { other(text) }
+        })?;
+        let fee: u64 = proposal.steps().iter().map(|step| step.balance().fee_required().into_u64()).sum();
+        let amount: u64 = proposal
+            .steps()
+            .iter()
+            .flat_map(|step| step.transaction_request().payments().values())
+            .filter_map(|payment| payment.amount())
+            .map(|value| value.into_u64())
+            .sum();
+        Ok(PreparedPayment { proposal: Planned::Notes(proposal), account, amount, fee, to: to.trim().to_owned() })
+    }
+
+    /// Fee included (as Lock it Mac and iPhone): the receiver gets `amount`
+    /// minus the fee. Starts from the smallest fee (two ZIP 317 actions,
+    /// 10,000 zats) and follows the quote, as Max does.
+    pub fn prepare_fee_included(&self, to: &str, amount: u64, memo: Option<&str>) -> Result<PreparedPayment> {
+        if amount == 0 {
+            return Err(Error::Address("the amount is not valid".into()));
+        }
+        let mut fee: u64 = 10_000;
+        let mut tried = std::collections::HashSet::new();
+        let mut closest: Option<PreparedPayment> = None;
+        for _ in 0..24 {
+            if fee >= amount || !tried.insert(fee) {
+                break;
+            }
+            match self.prepare(to, amount - fee, memo) {
+                Ok(plan) if plan.fee == fee => return Ok(plan),
+                Ok(plan) => {
+                    let quoted = plan.fee;
+                    // Fits with a little left over: try giving that to the receiver too.
+                    if quoted < fee && closest.as_ref().map_or(true, |c| plan.amount > c.amount) {
+                        closest = Some(plan);
+                    }
+                    fee = quoted;
+                }
+                Err(Error::InsufficientFunds(_)) => fee += 5_000,
+                Err(e) => return Err(e),
+            }
+        }
+        closest.ok_or_else(|| {
+            Error::InsufficientFunds(if amount <= 10_000 { "the amount does not cover the fee".into() } else { "not enough to send".into() })
+        })
+    }
+
     /// Works out one payment to every recipient in `payments` (already read
     /// and checked, see [`crate::batch`]), as Lock it Mac's planBatch: one
     /// transaction, or nothing. Never a request paid in part.

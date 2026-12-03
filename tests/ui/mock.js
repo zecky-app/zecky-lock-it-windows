@@ -56,7 +56,7 @@ window.__calls = [];
       case "sealit_start": return { frames: ["<svg xmlns='http://www.w3.org/2000/svg'/>"], cupcake: Boolean(m.cupcakeSigner), large_kb: m.largeKb || null };
       case "go_max_view": return m.goMax;
       case "settings_get": return { settings: { tor: true, wait: 0 }, reading_from: "zec.rocks", version: "0.1.5" };
-      case "wallet_prepare": return { to: args.to, amount: 1000000, fee: 15000, total: 1015000 };
+      case "wallet_prepare": (m.prepared = m.prepared || []).push(args); return { to: args.to, amount: 1000000, fee: 15000, total: 1015000 };
       // Several recipients (Lock it Mac build 18): the Rust side's rules, simplified.
       case "wallet_read_request": {
         const text = args.text.trim();

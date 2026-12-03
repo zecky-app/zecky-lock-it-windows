@@ -1065,3 +1065,8 @@ select.input { appearance: auto; }
 .sheet > :not(#batch-receipt):not(#send-receipt):not(.sheet-scroll) { flex-shrink: 0; }
 #batch-receipt .receipt-row { padding: 6px 16px; }
 #send-message:empty { display: none; }
+.send-avail-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.send-avail-row .send-available { margin: 0; }
+.send-fee-row { font-size: 12px; color: var(--muted); }
+.send-fee-row.on { color: var(--gold); }
+#send-amount[readonly] { color: var(--muted); }

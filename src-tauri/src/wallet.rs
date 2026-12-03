@@ -951,9 +951,13 @@ pub async fn wallet_prepare(
     to: String,
     amount: String,
     memo: Option<String>,
+    max: Option<bool>,
+    fee_included: Option<bool>,
 ) -> CommandResult<Prepared> {
     check_waiting_payment(&app, &slot)?;
-    let zats = parse_zec(&amount)?;
+    let max = max.unwrap_or(false);
+    let fee_included = fee_included.unwrap_or(false) && !max;
+    let zats = if max { 0 } else { parse_zec(&amount)? };
     if let Some(policy) = read_lock(&app)?.map(|v| v.policy) {
         if policy.only_saved && !policy.contacts.iter().any(|c| c.address == to.trim()) {
             return Err(problem("only saved addresses can be used; pick one from your address book, or change the rule in Settings"));
@@ -961,7 +965,15 @@ pub async fn wallet_prepare(
     }
     let wallet = wallet(&app)?;
     ready_to_send(&app, &slot, &wallet)?;
-    let payment = tauri::async_runtime::spawn_blocking(move || wallet.prepare(&to, zats, memo.as_deref()))
+    let payment = tauri::async_runtime::spawn_blocking(move || {
+        if max {
+            wallet.prepare_max(&to, memo.as_deref())
+        } else if fee_included {
+            wallet.prepare_fee_included(&to, zats, memo.as_deref())
+        } else {
+            wallet.prepare(&to, zats, memo.as_deref())
+        }
+    })
         .await
         .map_err(|e| problem(e.to_string()))??;
     let view = Prepared { to: payment.to.clone(), amount: payment.amount, fee: payment.fee, total: payment.amount + payment.fee };

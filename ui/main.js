@@ -2233,9 +2233,33 @@ function renderSendWallet() {
   $("send-available").textContent = `${exact(b.spendable)} available` + (payer ? ` in ${walletName(payer)}` : "");
 }
 
+// Max and Fee included, as Lock it Mac.
+let sendMax = false;
+function setSendMax(on) {
+  sendMax = on;
+  const amount = $("send-amount");
+  const b = overview && overview.balance;
+  $("send-max").classList.toggle("on", on);
+  $("send-max").setAttribute("aria-pressed", String(on));
+  amount.readOnly = on;
+  amount.value = on && b ? exact(b.spendable).replace(/ ZEC$/, "") : "";
+  $("send-max-note").hidden = !on;
+  $("send-fee-row").hidden = on;
+  if (!on) amount.focus();
+}
+function renderFeeIncluded() {
+  const on = $("send-fee-included").checked;
+  $("send-fee-row").classList.toggle("on", on);
+  $("send-fee-text").textContent = on ? "Fee included: the receiver gets this minus the fee" : "Include the network fee in this amount";
+}
+$("send-max").addEventListener("click", () => setSendMax(!sendMax));
+$("send-fee-included").addEventListener("change", renderFeeIncluded);
+
 function openSend(several = false) {
   if (!lockOpen && !(overview && overview.unsent)) return askToOpen();
   $("send-form").reset();
+  setSendMax(false);
+  renderFeeIncluded();
   batchMode = false;
   closeBatchPanels();
   $("send-tor").checked = !overview || !overview.settings || overview.settings.tor;
@@ -2338,7 +2362,13 @@ $("send-next").addEventListener("click", async () => {
   if (sendStage === "compose") {
     say($("send-message"), "Working it out…", true);
     try {
-      plan = await invoke("wallet_prepare", { to: $("send-to").value, amount: $("send-amount").value, memo: $("send-memo").value || null });
+      plan = await invoke("wallet_prepare", {
+        to: $("send-to").value,
+        amount: sendMax ? "0" : $("send-amount").value,
+        memo: $("send-memo").value || null,
+        max: sendMax,
+        feeIncluded: !sendMax && $("send-fee-included").checked,
+      });
       const payer = payingWallet();
       $("plan-from-row").hidden = !payer;
       $("plan-from").textContent = payer ? walletName(payer) : "";
@@ -2393,7 +2423,7 @@ function enterBatch(rows) {
   batchRows = (rows || []).map((r) => ({ ...blankRow(), ...r, showNote: !!r.note }));
   // Anything already typed in the one-recipient form becomes row 1.
   if (!batchRows.length) {
-    const first = { ...blankRow(), to: $("send-to").value.trim(), amount: $("send-amount").value.trim(), note: $("send-memo").value };
+    const first = { ...blankRow(), to: $("send-to").value.trim(), amount: sendMax ? "" : $("send-amount").value.trim(), note: $("send-memo").value };
     first.showNote = !!first.note;
     batchRows.push(first);
   }
@@ -2407,6 +2437,7 @@ function enterBatch(rows) {
 function leaveBatch() {
   const first = batchRows.find((r) => !rowIsEmpty(r));
   batchMode = false;
+  setSendMax(false);
   $("send-to").value = first ? first.to : "";
   $("send-amount").value = first ? first.amount : "";
   $("send-memo").value = first ? first.note : "";
@@ -3551,6 +3582,7 @@ $("send-to").addEventListener("input", async () => {
       }
       const request = read.single;
       $("send-to").value = request.address;
+      if (request.amount) setSendMax(false);
       if (request.amount) $("send-amount").value = (request.amount / 1e8).toFixed(8).replace(/0+$/, "").replace(/\.$/, "");
       if (request.memo) $("send-memo").value = request.memo;
       say($("send-message"), "Filled in from the payment request. Check it before sending.", true);
