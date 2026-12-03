@@ -48,6 +48,15 @@ The same as Lock it for Mac (build 18):
   Go Max's own 127.0.0.1 address.
 - Fix: the viewing key's QR code shows above the key text, in view on a laptop
   screen.
+- **Receive, as on Lock it Mac:** Request an amount (in ZEC, or in your chosen
+  currency at the latest price; the QR code and Copy then carry a ZIP-321 request),
+  and All addresses (every shielded address the wallet has handed out, with how
+  often each was paid; click one to copy it). Once your address has been paid, a
+  fresh one appears, so payers cannot be linked to each other by the address.
+- Fix: the QR codes on Receive sit in the middle.
+- Fix: on a small laptop screen the window fits the screen, and the check before
+  sending scrolls inside its box, so the Send button always stays in view.
+- Fix: the lock icon is set on the window itself, for the taskbar.
 - Clearer message for a payment request Lock it cannot read.
 
 Same node as beta 8: Zakura 1.9.0 and the NU7 build of Zaino.

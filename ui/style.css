@@ -373,13 +373,16 @@ select.input { appearance: auto; }
   background: var(--scrim);
   display: grid;
   place-items: center;
+  /* Clear of the ZECKY Lock it title on a short screen. */
+  padding: 48px 0 12px;
+  box-sizing: border-box;
   animation: fade 0.15s ease-out;
 }
 
 .sheet {
   position: relative;
   width: min(560px, calc(100vw - 32px));
-  max-height: calc(100vh - 40px);
+  max-height: calc(100vh - 60px);
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -448,7 +451,24 @@ select.input { appearance: auto; }
 
 /* Receive */
 .receive-body { display: flex; flex-direction: column; gap: 12px; align-items: center; }
-.qr { width: 240px; height: 240px; border-radius: 12px; background: #f4efe3; }
+.qr { display: block; width: 240px; height: 240px; margin: 0 auto; border-radius: 12px; background: #f4efe3; }
+/* Each Receive pane is its own centered column, so the QR sits in the middle. */
+.receive-pane { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.receive-pane > .address { text-align: left; }
+.ask { width: 100%; max-width: 360px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.ask-row { width: 100%; display: flex; align-items: center; gap: 8px; padding: 0 12px; height: 44px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.ask-row label { color: var(--muted); font-size: 13px; }
+.ask-row input { flex: 1; min-width: 0; text-align: right; font: 500 20px var(--serif); background: transparent; border: 0; color: var(--text); outline: none; padding: 0; }
+.ask-note { margin: 0; font-size: 11px; color: var(--gold); }
+.receive-links { display: flex; align-items: center; gap: 14px; color: var(--muted); }
+.receive-all-intro { margin: 0; font-size: 12px; line-height: 1.45; color: var(--muted); text-align: left; width: 100%; }
+.all-list { width: 100%; max-height: 380px; overflow-y: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 4px; }
+.all-row { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 12px; background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; color: var(--text); cursor: pointer; text-align: left; }
+.all-row:first-child { border-top: 0; }
+.all-row:hover { background: rgba(212, 166, 87, 0.06); }
+.all-row code { font: 12px ui-monospace, "Cascadia Mono", Consolas, monospace; }
+.all-row span { font-size: 11px; font-weight: 500; color: var(--muted); white-space: nowrap; }
+.all-row span.copied { color: var(--green); }
 .address {
   margin: 0;
   width: 100%;
@@ -566,7 +586,7 @@ select.input { appearance: auto; }
 
 /* ---------- Settings (SettingsView.swift) ---------- */
 
-.sheet.tall { height: min(740px, calc(100vh - 40px)); }
+.sheet.tall { height: min(740px, calc(100vh - 60px)); }
 .page { display: flex; flex-direction: column; gap: 12px; }
 .list { overflow: hidden; }
 .row {
@@ -960,7 +980,7 @@ select.input { appearance: auto; }
 
 /* Receive › Transparent: hard to mistake for the shielded address. */
 .receive-tabs { justify-content: center; margin-bottom: 14px; }
-.public-frame { position: relative; display: inline-block; border: 3px solid var(--red); border-radius: 19px; padding: 4px; }
+.public-frame { position: relative; display: inline-block; align-self: center; border: 3px solid var(--red); border-radius: 19px; padding: 4px; }
 .public-badge { position: absolute; top: -11px; left: 50%; transform: translateX(-50%); background: var(--red); color: #fff;
   font-size: 11px; font-weight: 700; letter-spacing: 2px; padding: 3px 10px; border-radius: 999px; }
 .public-warning { margin: 12px auto; max-width: 420px; padding: 12px; border-radius: 10px; font-size: 12px; line-height: 1.45;
@@ -1025,8 +1045,8 @@ select.input { appearance: auto; }
 .batch-panel { border: 1px solid rgba(212, 166, 87, 0.25); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
 .batch-book-list { display: flex; flex-direction: column; gap: 4px; max-height: 160px; overflow-y: auto; }
 .batch-import-text { width: 100%; min-height: 80px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; resize: vertical; }
-.batch-lines { list-style: none; margin: 0 0 6px; padding: 0; max-height: 300px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
-.batch-lines li { display: grid; grid-template-columns: 22px 1fr auto; gap: 6px; font-size: 13px; }
+.batch-lines { list-style: none; margin: 0 0 6px; padding: 0 14px 0 0; max-height: min(300px, 40vh); overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.batch-lines li { display: grid; grid-template-columns: 26px 1fr auto; font-variant-numeric: tabular-nums; gap: 6px; font-size: 13px; }
 .batch-lines .num { color: var(--muted, #8a8f9c); font-size: 12px; text-align: right; }
 .batch-lines .who { overflow-wrap: anywhere; }
 .batch-lines .note { grid-column: 2 / 4; color: var(--muted, #8a8f9c); font-size: 12px; }
@@ -1034,3 +1054,7 @@ select.input { appearance: auto; }
 .paid-lines li { display: flex; justify-content: space-between; gap: 10px; }
 .paid-lines .who { overflow-wrap: anywhere; color: var(--muted, #8a8f9c); }
 .show-recipients { background: none; border: 0; color: #d4a657; cursor: pointer; font-size: 12px; padding: 0; }
+.receive-pane .link-gold { align-self: center; padding-left: 0; }
+/* The check before sending scrolls inside the box, so Send always stays in view. */
+#batch-receipt, #send-receipt { min-height: 0; overflow-y: auto; flex: 0 1 auto; }
+.sheet > :not(#batch-receipt):not(#send-receipt):not(.sheet-scroll) { flex-shrink: 0; }

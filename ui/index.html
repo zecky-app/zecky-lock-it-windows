@@ -373,12 +373,31 @@
           <button type="button" class="chip on" id="receive-tab-shielded" role="tab">Shielded</button>
           <button type="button" class="chip" id="receive-tab-transparent" role="tab">Transparent</button>
         </div>
-        <div id="receive-shielded">
+        <div id="receive-shielded" class="receive-pane">
           <img id="receive-qr" class="qr" alt="QR code of your address">
+          <div id="receive-ask" class="ask" hidden>
+            <div class="ask-row">
+              <label for="receive-amount">Ask for</label>
+              <input id="receive-amount" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="0.000">
+              <button type="button" class="chip on" id="receive-unit-zec">ZEC</button>
+              <button type="button" class="chip" id="receive-unit-fiat" hidden></button>
+            </div>
+            <p id="receive-ask-note" class="ask-note" hidden></p>
+          </div>
           <p class="address" id="receive-address"></p>
           <button type="button" class="secondary" id="receive-copy">Copy address</button>
+          <div class="receive-links">
+            <button type="button" class="link-gold" id="receive-request">Request an amount</button>
+            <span aria-hidden="true">·</span>
+            <button type="button" class="link-gold" id="receive-all">All addresses</button>
+          </div>
         </div>
-        <div id="receive-transparent" hidden>
+        <div id="receive-all-pane" class="receive-pane" hidden>
+          <p class="receive-all-intro">They all lead to the same lock. A fresh one for each payer keeps payments from being linked to each other; an older one still works.</p>
+          <div id="receive-all-list" class="all-list"></div>
+          <button type="button" class="link-gold" id="receive-all-back">Back to your shielded address</button>
+        </div>
+        <div id="receive-transparent" class="receive-pane" hidden>
           <div class="public-frame">
             <span class="public-badge">PUBLIC</span>
             <img id="receive-t-qr" class="qr" alt="QR code of your transparent address, which is public">

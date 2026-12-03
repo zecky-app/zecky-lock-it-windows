@@ -646,7 +646,7 @@ impl Wallet {
     /// The shielded address to receive on (Orchard and Sapling, no transparent).
     ///
     /// Shows the newest address made so far, so the screen does not create a
-    /// new one every time it opens.
+    /// new one every time it opens; once that one has been paid, a fresh one.
     pub fn receive_address(&self) -> Result<String> {
         let mut db = self.db()?;
         let account = self.account(&db)?;
@@ -672,13 +672,90 @@ impl Wallet {
             )
         };
         if let Some(address) = db.get_last_generated_address_matching(account, request).map_err(db_err)? {
-            return Ok(address.encode(&MainNetwork));
+            let text = address.encode(&MainNetwork);
+            // Once it has been paid, a fresh one (as Lock it Mac), so payers
+            // cannot be linked to each other by the address.
+            let paid = self.address_usage()?.get(&text).copied().unwrap_or(0);
+            if paid == 0 {
+                return Ok(text);
+            }
         }
         let (address, _) = db
             .get_next_available_address(account, request)
             .map_err(db_err)?
             .ok_or_else(|| other("no address could be made"))?;
         Ok(address.encode(&MainNetwork))
+    }
+
+    /// Every shielded address this wallet has handed out, oldest first,
+    /// with how many payments each has received (change not counted).
+    pub fn all_addresses(&self) -> Result<Vec<(String, u32)>> {
+        let usage = self.address_usage()?;
+        let conn = self.raw()?;
+        let id = self.account_row(&conn)?;
+        let mut statement = conn
+            .prepare(
+                "SELECT address FROM addresses
+                 WHERE account_id = ?1 AND key_scope = 0
+                   AND cached_transparent_receiver_address IS NULL
+                   AND address LIKE 'u1%'
+                 ORDER BY id",
+            )
+            .map_err(db_err)?;
+        let rows = statement.query_map(rusqlite::params![id], |row| row.get::<_, String>(0)).map_err(db_err)?;
+        let mut all = Vec::new();
+        for found in rows {
+            let address = found.map_err(db_err)?;
+            let paid = usage.get(&address).copied().unwrap_or(0);
+            all.push((address, paid));
+        }
+        Ok(all)
+    }
+
+    /// Payments received per address of this wallet (change not counted).
+    pub fn address_usage(&self) -> Result<std::collections::HashMap<String, u32>> {
+        let conn = self.raw()?;
+        let id = self.account_row(&conn)?;
+        let mut usage = std::collections::HashMap::new();
+        for table in ["orchard_received_notes", "sapling_received_notes", "ironwood_received_notes"] {
+            let exists: bool = conn
+                .query_row("SELECT count(*) > 0 FROM sqlite_master WHERE type = 'table' AND name = ?1", [table], |r| r.get(0))
+                .map_err(db_err)?;
+            if !exists {
+                continue;
+            }
+            let sql = format!(
+                "SELECT a.address, count(DISTINCT n.transaction_id) FROM {table} n
+                 JOIN addresses a ON a.id = n.address_id
+                 WHERE n.account_id = ?1 AND n.is_change = 0
+                 GROUP BY a.address"
+            );
+            let mut statement = conn.prepare(&sql).map_err(db_err)?;
+            let rows = statement
+                .query_map(rusqlite::params![id], |row| Ok((row.get::<_, String>(0)?, row.get::<_, u32>(1)?)))
+                .map_err(db_err)?;
+            for found in rows {
+                let (address, n) = found.map_err(db_err)?;
+                *usage.entry(address).or_insert(0) += n;
+            }
+        }
+        Ok(usage)
+    }
+
+    fn raw(&self) -> Result<rusqlite::Connection> {
+        let conn = rusqlite::Connection::open(self.db_path()).map_err(db_err)?;
+        conn.busy_timeout(std::time::Duration::from_secs(15)).map_err(db_err)?;
+        Ok(conn)
+    }
+
+    /// The database row id of the chosen wallet.
+    fn account_row(&self, conn: &rusqlite::Connection) -> Result<i64> {
+        let account = {
+            let db = self.db()?;
+            self.account(&db)?
+        };
+        let uuid = account.expose_uuid().as_bytes().to_vec();
+        conn.query_row("SELECT id FROM accounts WHERE uuid = ?1", [uuid], |r| r.get(0)).map_err(db_err)
     }
 
     /// The wallet's transparent address, for senders that cannot pay a
@@ -1473,6 +1550,41 @@ mod tests {
         assert!(wallet.for_account(Some(&cupcake)).is_sealit().unwrap());
         assert!(!wallet.for_account(Some(&sealit)).is_cupcake().unwrap());
         assert!(wallet.for_account(Some(&sealit)).is_sealit().unwrap());
+    }
+
+    /// Receive keeps one address until it is paid, then hands out a fresh
+    /// one; All addresses lists both with how often each was paid (change
+    /// not counted), as Lock it Mac.
+    #[test]
+    fn a_paid_address_makes_way_for_a_fresh_one() {
+        let (_dir, wallet, _seed) = fresh();
+        let first = wallet.receive_address().unwrap();
+        assert_eq!(wallet.receive_address().unwrap(), first, "opening Receive again keeps the address");
+        assert_eq!(wallet.all_addresses().unwrap(), vec![(first.clone(), 0)]);
+
+        let conn = wallet.raw().unwrap();
+        let account = wallet.account_row(&conn).unwrap();
+        let address_id: i64 = conn.query_row("SELECT id FROM addresses WHERE address = ?1", [&first], |r| r.get(0)).unwrap();
+        let note = |tx: u8, index: i64, change: bool| {
+            conn.execute("INSERT OR IGNORE INTO transactions (txid, min_observed_height) VALUES (?1, 1)", [vec![tx; 32]]).unwrap();
+            let id_tx: i64 = conn.query_row("SELECT id_tx FROM transactions WHERE txid = ?1", [vec![tx; 32]], |r| r.get(0)).unwrap();
+            conn.execute(
+                "INSERT INTO orchard_received_notes (transaction_id, action_index, account_id, diversifier, value, rho, rseed, is_change, address_id)
+                 VALUES (?1, ?2, ?3, x'00', 1000, x'00', x'00', ?4, ?5)",
+                rusqlite::params![id_tx, index, account, change, address_id],
+            )
+            .unwrap();
+        };
+        note(1, 0, true);
+        assert_eq!(wallet.receive_address().unwrap(), first, "change alone is no payment");
+        note(2, 0, false);
+        note(2, 1, false);
+        note(3, 0, false);
+        let fresh = wallet.receive_address().unwrap();
+        assert_ne!(fresh, first, "paid: a fresh address");
+        assert!(fresh.starts_with("u1"));
+        assert_eq!(wallet.receive_address().unwrap(), fresh, "and that one stays until it is paid");
+        assert_eq!(wallet.all_addresses().unwrap(), vec![(first, 2), (fresh, 0)], "two payments, oldest first");
     }
 
     fn key_of(seed: u8) -> zcash_keys::keys::UnifiedFullViewingKey {

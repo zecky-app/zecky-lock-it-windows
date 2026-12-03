@@ -30,6 +30,8 @@ window.__calls = [];
       // Scans: every read is kept with its time, for the camera tests.
       case "sealit_scan_start": m.scanned = []; return null;
       case "sealit_scan_push": (m.scanned = m.scanned || []).push([performance.now(), args.text]); return { done: args.text.startsWith("uview"), seen: 0, of: 1, cupcake: false };
+      case "wallet_all_addresses": return m.allAddresses || [{ address: "u1olderaddressexample0000000000000000aaaa", paid: 2 }, { address: "u1shieldedexample", paid: 0 }];
+      case "wallet_request_qr": (m.requests = m.requests || []).push(args.request); return "<svg xmlns='http://www.w3.org/2000/svg' data-request='" + args.request + "'/>";
       case "wallet_receive_transparent": return { address: (m.tAddresses && m.tAddresses[m.current || "main"]) || "t1TransparentExampleAddress0000000", qr: "<svg xmlns='http://www.w3.org/2000/svg'/>" };
       // Watch a wallet: the Rust side's checks and words.
       case "watch_scanned_key": return m.scannedKey || "uview1scanned";

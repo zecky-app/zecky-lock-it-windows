@@ -316,6 +316,28 @@ pub fn run() {
         .manage(wallet::WalletSlot::default())
         .manage(sealit::SealSlot::default())
         .setup(|app| {
+            // The lock on the window and in the taskbar, set explicitly so
+            // the taskbar never falls back to a generic icon.
+            if let (Some(window), Some(icon)) = (app.get_webview_window("main"), app.default_window_icon().cloned()) {
+                let _ = window.set_icon(icon);
+            }
+            // On a small screen (a 768-pixel laptop) the window would run past
+            // the taskbar and hide the buttons at the bottom: fit it to the
+            // screen's free area instead.
+            if let Some(window) = app.get_webview_window("main") {
+                if let (Ok(Some(monitor)), Ok(size)) = (window.current_monitor(), window.outer_size()) {
+                    let area = monitor.work_area();
+                    let height = size.height.min(area.size.height);
+                    let width = size.width.min(area.size.width);
+                    if (width, height) != (size.width, size.height) {
+                        let _ = window.set_size(tauri::PhysicalSize::new(width, height));
+                        let _ = window.set_position(tauri::PhysicalPosition::new(
+                            area.position.x + (area.size.width - width) as i32 / 2,
+                            area.position.y + (area.size.height - height) as i32 / 2,
+                        ));
+                    }
+                }
+            }
             wallet::start_syncing(app.handle().clone());
             machine::watch(app.handle().clone());
             Ok(())
@@ -333,6 +355,8 @@ pub fn run() {
             wallet::wallet_create,
             wallet::wallet_receive,
             wallet::wallet_receive_transparent,
+            wallet::wallet_all_addresses,
+            wallet::wallet_request_qr,
             wallet::wallet_activity,
             wallet::wallet_take_arrival,
             wallet::wallet_export_csv,

@@ -700,6 +700,34 @@ pub async fn wallet_receive_transparent(app: AppHandle) -> CommandResult<Receive
     .map_err(|e| problem(e.to_string()))?
 }
 
+/// One shielded address with how many payments it received.
+#[derive(Serialize)]
+pub struct HandedOut {
+    address: String,
+    paid: u32,
+}
+
+/// Every shielded address the wallet has handed out (Receive › All addresses).
+#[tauri::command]
+pub async fn wallet_all_addresses(app: AppHandle) -> CommandResult<Vec<HandedOut>> {
+    let wallet = wallet(&app)?;
+    tauri::async_runtime::spawn_blocking(move || -> CommandResult<Vec<HandedOut>> {
+        Ok(wallet.all_addresses()?.into_iter().map(|(address, paid)| HandedOut { address, paid }).collect())
+    })
+    .await
+    .map_err(|e| problem(e.to_string()))?
+}
+
+/// The QR code of a payment request (Receive › Request an amount). Only a
+/// zcash: request, kept short.
+#[tauri::command]
+pub fn wallet_request_qr(request: String) -> CommandResult<String> {
+    if !request.starts_with("zcash:") || request.len() > 600 {
+        return Err(problem("That is not a payment request."));
+    }
+    Ok(lockit_wallet::qr_svg(&request)?)
+}
+
 /// The newest payments in and out.
 #[tauri::command]
 pub async fn wallet_activity(app: AppHandle) -> CommandResult<Vec<Activity>> {

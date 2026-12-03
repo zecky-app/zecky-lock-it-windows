@@ -1721,6 +1721,8 @@ function showReceiveTab(transparent) {
   $("receive-tab-transparent").classList.toggle("on", transparent);
   $("receive-shielded").hidden = transparent;
   $("receive-transparent").hidden = !transparent;
+  $("receive-all-pane").hidden = true;
+  setRequestMode(false);
   const head = $("sheet-receive");
   head.querySelector(".sheet-title").textContent = transparent ? "Transparent address" : "Receive";
   head.querySelector(".sheet-sub").textContent = transparent
@@ -1735,6 +1737,7 @@ $("home-receive").addEventListener("click", async () => {
   // Each wallet has its own addresses: never keep the last wallet's.
   for (const id of ["receive-address", "receive-t-address"]) $(id).textContent = "";
   for (const id of ["receive-qr", "receive-t-qr"]) $(id).removeAttribute("src");
+  receiveQr = "";
   showWalletTag("receive-wallet", currentWallet());
   // A signing device's wallet: shielded only. Locking in what arrives on
   // a transparent address is signed with this PC's keys (as Lock it Mac).
@@ -1744,7 +1747,8 @@ $("home-receive").addEventListener("click", async () => {
   try {
     const receive = await invoke("wallet_receive");
     $("receive-address").textContent = receive.address;
-    $("receive-qr").src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(receive.qr);
+    receiveQr = receive.qr;
+    $("receive-qr").src = svgSrc(receive.qr);
   } catch (problem) {
     say($("receive-message"), describe(problem));
   }
@@ -1773,7 +1777,144 @@ async function copyAddress(id) {
     say($("receive-message"), "Select the address and copy it by hand.");
   }
 }
-$("receive-copy").addEventListener("click", () => copyAddress("receive-address"));
+$("receive-copy").addEventListener("click", async () => {
+  const request = requestUri();
+  if (!request) return copyAddress("receive-address");
+  try {
+    await navigator.clipboard.writeText(request);
+    say($("receive-message"), "Copied the request.", true);
+  } catch {
+    say($("receive-message"), "Select the address and copy it by hand.");
+  }
+});
+
+// Receive › Request an amount and All addresses (as Lock it Mac).
+let receiveQr = "";
+let requestMode = false;
+let requestFiat = false;
+function svgSrc(svg) { return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg); }
+function fiatRate() {
+  const c = currency();
+  return c !== "none" && price && price.rates && price.rates[c] > 0 ? price.rates[c] : null;
+}
+/// The ZEC amount asked for, as text with at most 8 decimals, or null.
+function requestZec() {
+  const text = $("receive-amount").value.trim().replace(",", ".");
+  if (requestFiat) {
+    const rate = fiatRate();
+    const value = Number(text);
+    if (!rate || !/^\d+(\.\d+)?$/.test(text) || !(value > 0)) return null;
+    const zats = Math.round((value / rate) * 1e8);
+    if (zats < 1) return null;
+    return (zats / 1e8).toFixed(8).replace(/0+$/, "").replace(/\.$/, "");
+  }
+  if (!/^\d+(\.\d{1,8})?$/.test(text) || !(Number(text) > 0) || Number(text) >= 21e6) return null;
+  return text.replace(/^0+(?=\d)/, "");
+}
+/// ZIP 321: "zcash:<address>?amount=0.5", or null without a valid amount.
+function requestUri() {
+  const address = $("receive-address").textContent;
+  const zec = requestMode && address ? requestZec() : null;
+  return zec ? `zcash:${address}?amount=${zec}` : null;
+}
+let requestTurn = 0;
+async function renderRequest() {
+  const request = requestUri();
+  const note = $("receive-ask-note");
+  const zec = requestMode ? requestZec() : null;
+  note.hidden = !(requestFiat && zec);
+  if (requestFiat && zec) note.textContent = `The request asks for ${zec} ZEC, at the latest price.`;
+  $("receive-copy").textContent = request ? "Copy request" : "Copy address";
+  const turn = ++requestTurn;
+  if (!request) {
+    if (receiveQr) $("receive-qr").src = svgSrc(receiveQr);
+    return;
+  }
+  try {
+    const svg = await invoke("wallet_request_qr", { request });
+    if (turn === requestTurn) $("receive-qr").src = svgSrc(svg);
+  } catch (problem) {
+    say($("receive-message"), describe(problem));
+  }
+}
+function setRequestMode(on) {
+  requestMode = on;
+  requestFiat = false;
+  $("receive-ask").hidden = !on;
+  $("receive-amount").value = "";
+  $("receive-request").textContent = on ? "Just the address" : "Request an amount";
+  const rate = fiatRate();
+  const fiat = $("receive-unit-fiat");
+  fiat.hidden = !rate;
+  fiat.textContent = currency().toUpperCase();
+  $("receive-unit-zec").hidden = !rate;
+  showUnit();
+  renderRequest();
+  if (on) $("receive-amount").focus();
+}
+function showUnit() {
+  $("receive-unit-zec").classList.toggle("on", !requestFiat);
+  $("receive-unit-fiat").classList.toggle("on", requestFiat);
+  $("receive-amount").placeholder = requestFiat ? "0.00" : "0.000";
+}
+$("receive-request").addEventListener("click", () => setRequestMode(!requestMode));
+$("receive-amount").addEventListener("input", renderRequest);
+for (const [id, fiat] of [["receive-unit-zec", false], ["receive-unit-fiat", true]]) {
+  $(id).addEventListener("click", () => {
+    requestFiat = fiat;
+    $("receive-amount").value = "";
+    showUnit();
+    renderRequest();
+  });
+}
+
+/// "u1ab cdef ghij … wxyz 1234": a short line in groups of four.
+function shortGrouped(address) {
+  const grouped = (a) => a.match(/.{1,4}/g).join(" ");
+  return address.length > 24 ? `${grouped(address.slice(0, 12))} … ${grouped(address.slice(-8))}` : grouped(address);
+}
+$("receive-all").addEventListener("click", async () => {
+  $("receive-shielded").hidden = true;
+  $("receive-all-pane").hidden = false;
+  document.querySelector(".receive-tabs").hidden = true;
+  const head = $("sheet-receive");
+  head.querySelector(".sheet-title").textContent = "All addresses";
+  head.querySelector(".sheet-sub").textContent = "Every shielded address this wallet has handed out.";
+  const list = $("receive-all-list");
+  list.replaceChildren();
+  try {
+    const all = await invoke("wallet_all_addresses");
+    for (const { address, paid } of all) {
+      const row = document.createElement("button");
+      row.type = "button";
+      row.className = "all-row";
+      row.title = address;
+      const code = document.createElement("code");
+      code.textContent = shortGrouped(address);
+      const state = document.createElement("span");
+      const usage = paid === 0 ? "Not paid yet" : `Paid ${paid}×`;
+      state.textContent = usage;
+      row.append(code, state);
+      row.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(address);
+          state.textContent = "Copied ✓";
+          state.classList.add("copied");
+          setTimeout(() => { state.textContent = usage; state.classList.remove("copied"); }, 2000);
+        } catch {
+          say($("receive-message"), "This address could not be copied.");
+        }
+      });
+      list.append(row);
+    }
+  } catch (problem) {
+    say($("receive-message"), describe(problem));
+  }
+});
+$("receive-all-back").addEventListener("click", () => {
+  document.querySelector(".receive-tabs").hidden = keylessWallet();
+  showReceiveTab(false);
+});
 $("receive-t-copy").addEventListener("click", () => copyAddress("receive-t-address"));
 
 // Zcash that arrived on the transparent address: asked once per new amount,
