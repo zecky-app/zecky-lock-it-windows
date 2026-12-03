@@ -55,7 +55,8 @@ The same as Lock it for Mac (build 18):
   fresh one appears, so payers cannot be linked to each other by the address.
 - Fix: the QR codes on Receive sit in the middle.
 - Fix: on a small laptop screen the window fits the screen, and the check before
-  sending scrolls inside its box, so the Send button always stays in view.
+  sending keeps the fee, the total and what stays locked in view: only the list of
+  recipients scrolls, and the Send button always stays in view.
 - Fix: the lock icon is set on the window itself, for the taskbar.
 - Clearer message for a payment request Lock it cannot read.
 

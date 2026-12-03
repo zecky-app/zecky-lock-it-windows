@@ -1057,4 +1057,11 @@ select.input { appearance: auto; }
 .receive-pane .link-gold { align-self: center; padding-left: 0; }
 /* The check before sending scrolls inside the box, so Send always stays in view. */
 #batch-receipt, #send-receipt { min-height: 0; overflow-y: auto; flex: 0 1 auto; }
+/* Several recipients: only the list scrolls; fee, total and what stays locked
+   are always in view before Send (as Lock it Mac). */
+#batch-receipt { display: flex; flex-direction: column; overflow: hidden; }
+#batch-receipt > :not(.batch-lines) { flex-shrink: 0; }
+#batch-receipt .batch-lines { flex: 0 1 auto; min-height: 72px; }
 .sheet > :not(#batch-receipt):not(#send-receipt):not(.sheet-scroll) { flex-shrink: 0; }
+#batch-receipt .receipt-row { padding: 6px 16px; }
+#send-message:empty { display: none; }

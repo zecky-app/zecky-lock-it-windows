@@ -64,9 +64,16 @@ async def main():
                   return r.bottom <= innerHeight && r.bottom <= s.bottom && r.top >= s.top && s.top >= 0;
                 }""")
                 check(f"{height}px: Send stays in view", fits)
-                total = await pg.evaluate("""() => { const t = document.getElementById('batch-total').getBoundingClientRect();
-                  const r = document.getElementById('batch-receipt'); return r.scrollHeight > r.clientHeight || t.bottom <= innerHeight; }""")
-                check(f"{height}px: totals reachable by scrolling", total)
+                inview = await pg.evaluate("""() => {
+                  const box = document.getElementById('batch-receipt').getBoundingClientRect();
+                  return ['batch-fee', 'batch-total', 'batch-stays'].map(id => {
+                    const r = document.getElementById(id).getBoundingClientRect();
+                    return r.height > 0 && r.top >= box.top && r.bottom <= box.bottom + 1 && r.bottom <= innerHeight;
+                  });
+                }""")
+                check(f"{height}px: fee, total and stays locked in view without scrolling", inview == [True, True, True], inview)
+                lines = await pg.evaluate("(() => { const l = document.getElementById('batch-lines'); return [l.scrollHeight > l.clientHeight, l.clientHeight]; })()")
+                check(f"{height}px: only the list scrolls", lines[0] and lines[1] >= 72, lines)
                 nums = await pg.evaluate("[...document.querySelectorAll('#batch-lines .who')].map(e => Math.round(e.getBoundingClientRect().left))")
                 check(f"{height}px: addresses line up for 1 to 10", len(set(nums)) == 1, nums)
                 clear = await pg.evaluate("""() => {
