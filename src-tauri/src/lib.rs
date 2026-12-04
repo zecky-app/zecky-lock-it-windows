@@ -340,6 +340,7 @@ pub fn run() {
             }
             wallet::start_syncing(app.handle().clone());
             machine::watch(app.handle().clone());
+            machine::start_if_on(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

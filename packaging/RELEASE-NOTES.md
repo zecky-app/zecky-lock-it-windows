@@ -56,6 +56,8 @@ The same as Lock it for Mac (build 18):
 - **Send, as on Lock it Mac:** Max sends everything available, minus exactly the
   network fee, so nothing is left behind. Or tick "Include the network fee in this
   amount": the receiver gets the amount minus the fee.
+- Fix: Go Max starts again by itself when Lock it opens, if you left it on (as on
+  Lock it Mac). Switch it on once after this update; from then on it stays on.
 - Fix: the QR codes on Receive sit in the middle.
 - Fix: on a small laptop screen the window fits the screen, and the check before
   sending keeps the fee, the total and what stays locked in view: only the list of

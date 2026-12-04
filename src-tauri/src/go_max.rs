@@ -514,6 +514,7 @@ pub fn go_max_view(app: AppHandle, slot: State<'_, GoMaxSlot>) -> GoMaxView {
 /// plugged in", it waits for the charger instead and the page says so.
 #[tauri::command]
 pub fn go_max_start(app: AppHandle) -> Result<(), String> {
+    crate::machine::set_enabled(&app, true);
     let power = app.state::<crate::machine::PowerSlot>();
     power.clear();
     if crate::machine::hold_on_battery(&app) {
@@ -526,6 +527,7 @@ pub fn go_max_start(app: AppHandle) -> Result<(), String> {
 /// Stops Go Max, as the owner asks (no longer paused either).
 #[tauri::command]
 pub fn go_max_stop(app: AppHandle) -> Result<(), String> {
+    crate::machine::set_enabled(&app, false);
     app.state::<crate::machine::PowerSlot>().clear();
     stop(&app)
 }
@@ -649,6 +651,7 @@ pub fn go_max_remove_data(app: AppHandle, slot: State<'_, GoMaxSlot>) -> Result<
         *tally = DataTally::default();
     }
     crate::machine::forget_up_to_date(&app);
+    crate::machine::set_enabled(&app, false);
     slot.stopped_while_starting.store(false, Ordering::SeqCst);
     set(&slot.problem, None);
     Ok(())

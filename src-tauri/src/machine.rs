@@ -6,7 +6,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 use lockit_node::rules::battery;
 
@@ -64,6 +64,36 @@ struct Prefs {
     /// The node with this data has been up to date at least once: a start on
     /// battery need not wait for the charger.
     ever_up_to_date: bool,
+    /// The owner switched Go Max on (and not off since): Lock it starts it
+    /// again when it opens, as Lock it Mac ("goMax.enabled").
+    enabled: bool,
+}
+
+/// Remembers whether the owner wants Go Max on.
+pub(crate) fn set_enabled(app: &AppHandle, on: bool) {
+    let mut prefs = load(app);
+    if prefs.enabled != on {
+        prefs.enabled = on;
+        save(app, &prefs);
+    }
+}
+
+/// Once, as Lock it opens: if Go Max was on, start it again (or wait for the
+/// charger, as a start by hand would).
+pub fn start_if_on(app: AppHandle) {
+    if !load(&app).enabled {
+        return;
+    }
+    std::thread::spawn(move || {
+        // Let the wallet open and read the chain height first.
+        std::thread::sleep(std::time::Duration::from_secs(3));
+        if hold_on_battery(&app) {
+            app.state::<PowerSlot>().pause();
+            return;
+        }
+        let _ = crate::go_max::start(&app);
+        let _ = app.emit("go-max", "changed");
+    });
 }
 
 /// Note that the node is up to date (written once).
@@ -540,5 +570,20 @@ mod platform {
     }
     pub fn fixed_drives() -> Vec<(String, Option<String>)> {
         vec![("/".into(), None)]
+    }
+}
+
+#[cfg(test)]
+mod enabled_tests {
+    use super::Prefs;
+
+    /// A preferences file from before this setting reads as "off", so an
+    /// update never starts Go Max on its own.
+    #[test]
+    fn older_preferences_read_as_off() {
+        let old: Prefs = serde_json::from_str(r#"{"plugged_in_only":true,"checked":true,"ever_up_to_date":true}"#).unwrap();
+        assert!(!old.enabled);
+        let on: Prefs = serde_json::from_str(r#"{"enabled":true}"#).unwrap();
+        assert!(on.enabled && on.checked == false);
     }
 }
