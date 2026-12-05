@@ -65,7 +65,11 @@ The same as Lock it for Mac (build 18):
 - Fix: the lock icon is set on the window itself, for the taskbar.
 - Clearer message for a payment request Lock it cannot read.
 
-Same node as beta 8: Zakura 1.9.0 and the NU7 build of Zaino.
+Same node as beta 8: Zakura 1.9.0 and the NU7 build of Zaino. This node version
+follows the chain up to block 3,660,343, about 10 Dec. A bug-fix update next week
+brings an earlier notice and, if you allow it, a public server for the short break
+until the new node version; until then, Go Max stops at that block and asks what
+you want. Your Zcash is not affected.
 
 ## What's new in beta 8
 
