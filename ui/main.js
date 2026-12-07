@@ -579,10 +579,6 @@ function renderHome() {
   status.classList.remove("attention");
   const behind = b.chain_tip > 0 ? b.chain_tip - b.scanned_height : null;
   const nearly = behind !== null && behind <= 3;
-  // The node's short break around its stop: asked once, on the home screen.
-  const ask = $("break-ask");
-  ask.hidden = !sync.break_ask;
-  if (sync.break_ask) $("break-ask-text").textContent = sync.break_text || "";
   if (sync.state === "waiting_update") {
     dot.classList.add("gold");
     status.textContent = "Go Max is paused until its update · no new blocks";
@@ -3855,11 +3851,8 @@ function renderSupport(view) {
 
 async function answerBreak(choice) {
   await invoke("go_max_break_choice", { choice }).catch((p) => say(nodeMessage, describe(p)));
-  $("break-ask").hidden = true;
   refreshGoMax();
 }
-$("break-allow").addEventListener("click", () => answerBreak("allow"));
-$("break-not-now").addEventListener("click", () => answerBreak("not_now"));
 
 /// The data overview: counted on this PC from the node's own counters.
 function renderData(data) {

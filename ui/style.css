@@ -1070,6 +1070,3 @@ select.input { appearance: auto; }
 .send-fee-row { font-size: 12px; color: var(--muted); }
 .send-fee-row.on { color: var(--gold); }
 #send-amount[readonly] { color: var(--muted); }
-.break-ask { max-width: 420px; margin: 10px auto 0; padding: 12px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; text-align: left; }
-.break-ask p { margin: 0 0 10px; font-size: 13px; line-height: 1.45; }
-.break-ask .inline { display: flex; gap: 14px; align-items: center; }

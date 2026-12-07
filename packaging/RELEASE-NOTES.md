@@ -27,8 +27,9 @@ Go Max's node (Zakura 1.9.0) stops following the chain at block 3,660,343, about
 
 - The Go Max page says: "Node update follows. Zakura's next version is expected
   before 10 Dec; Lock it will update your node when it's out."
-- About 48 hours before (from block 3,653,431) Lock it asks once: may it read from
-  a public server during the short break? Allow / Not now. Your answer is kept.
+- About 48 hours before (from block 3,653,431) the Go Max page asks once: may Lock it
+  read from a public server during the short break? Allow / Not now. Your answer is
+  kept.
 - About an hour before the stop (from block 3,660,199) the node rests. If you
   allowed it, Lock it reads from a public server and the status line says "Using a
   public server until your node update". If not, Go Max pauses with a plain

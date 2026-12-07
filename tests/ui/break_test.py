@@ -54,20 +54,13 @@ async def main():
             check("before: no choice", not await pg.is_visible("#gm-choice"))
             check("no page errors (before)", not pg.errors, pg.errors); await pg.close()
 
-            # 48 hours before: asked once on the home screen.
+            # 48 hours before: asked on the Go Max page only (home question
+            # taken out on 7 Dec: not seen on the Acer).
             pg = await page_with(b, base, {"goMax": gomax("ask", None), "sync": {"break_ask": True, "break_text": Q}})
-            check("ask: question at home", await pg.is_visible("#break-ask") and (await pg.text_content("#break-ask-text")) == Q)
-            await pg.click("#break-allow"); await pg.wait_for_timeout(300)
-            check("ask: Allow is remembered", (await pg.evaluate("window.__m.breakChoices")) == ["allow"])
-            check("ask: question gone", not await pg.is_visible("#break-ask"))
-            check("no page errors (ask)", not pg.errors, pg.errors); await pg.close()
-
-            pg = await page_with(b, base, {"goMax": gomax("ask", None), "sync": {"break_ask": True, "break_text": Q}})
-            await pg.click("#break-not-now"); await pg.wait_for_timeout(300)
-            check("ask: Not now is remembered", (await pg.evaluate("window.__m.breakChoices")) == ["not_now"])
+            check("ask: no question at home", await pg.locator("#break-ask").count() == 0)
             await pg.close()
 
-            # The question also on the Go Max page.
+            # The question on the Go Max page.
             pg = await page_with(b, base, {"goMax": gomax("ask", None)})
             await pg.click("#go-max-coin"); await pg.wait_for_timeout(400)
             check("page: question with Allow / Not now", (await pg.text_content("#gm-choice-text")) == Q
