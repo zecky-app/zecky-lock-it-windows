@@ -128,8 +128,10 @@ struct SupportFile {
     /// "not_now"), and the stop it was given for: a later stop asks again.
     break_choice: Option<String>,
     break_stop: u32,
-    /// Test builds only: the stop, set once from the first height heard.
+    /// Test builds only: the stop, set once from the first height heard,
+    /// and the offset it was set for (another test build sets its own).
     test_stop: u32,
+    test_offset: u32,
 }
 
 /// Test builds (`ZECKY_TEST_STOP_OFFSET` at build time) stop this many
@@ -142,8 +144,9 @@ pub(crate) fn effective_stop(app: &AppHandle, heard: u32) -> u32 {
         return support::STOP_HEIGHT;
     };
     let mut file = load_support(app);
-    if file.test_stop == 0 && heard > 0 {
+    if (file.test_stop == 0 || file.test_offset != offset) && heard > 0 {
         file.test_stop = heard + offset;
+        file.test_offset = offset;
         save_support(app, &file);
     }
     if file.test_stop > 0 { file.test_stop } else { support::STOP_HEIGHT }
