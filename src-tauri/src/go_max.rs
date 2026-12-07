@@ -104,6 +104,14 @@ pub struct SupportView {
     pub choice: Option<String>,
     /// About when the stop comes ("Dec 5"), when it is near.
     pub date: Option<String>,
+    /// The short break: its phase, and the owner's answer (None: not yet).
+    pub break_phase: support::Break,
+    pub break_allowed: Option<bool>,
+    /// Go Max is switched on (only then is there a break to speak of).
+    pub go_max_on: bool,
+    /// The texts, from the rules.
+    pub break_question: String,
+    pub paused_text: String,
 }
 
 /// Remembered across restarts (a public number, nothing about a wallet), so
@@ -116,6 +124,66 @@ struct SupportFile {
     choice: Option<String>,
     /// Lock it read from the node when the stop came.
     was_on_node: bool,
+    /// The owner's answer to the short-break question ("allow" or
+    /// "not_now"), and the stop it was given for: a later stop asks again.
+    break_choice: Option<String>,
+    break_stop: u32,
+    /// Test builds only: the stop, set once from the first height heard.
+    test_stop: u32,
+}
+
+/// Test builds (`ZECKY_TEST_STOP_OFFSET` at build time) stop this many
+/// blocks above the first height they hear, to show the break on the Acer.
+const TEST_STOP_OFFSET: Option<&str> = option_env!("ZECKY_TEST_STOP_OFFSET");
+
+/// The stop this build judges by: Zakura's, or a test build's.
+pub(crate) fn effective_stop(app: &AppHandle, heard: u32) -> u32 {
+    let Some(offset) = TEST_STOP_OFFSET.and_then(|o| o.parse::<u32>().ok()) else {
+        return support::STOP_HEIGHT;
+    };
+    let mut file = load_support(app);
+    if file.test_stop == 0 && heard > 0 {
+        file.test_stop = heard + offset;
+        save_support(app, &file);
+    }
+    if file.test_stop > 0 { file.test_stop } else { support::STOP_HEIGHT }
+}
+
+/// The short break now: its phase and the owner's answer for this stop.
+pub(crate) fn break_now(app: &AppHandle, heard: u32) -> (support::Break, Option<bool>) {
+    let stop = effective_stop(app, heard);
+    let file = load_support(app);
+    let seen_at = (file.seen_at > 0).then_some(file.seen_at);
+    let at = now();
+    let remembered = support::trusted_remembered(file.last_height, seen_at, at);
+    let live = app.state::<GoMaxSlot>().status_now().map(|s| s.height).unwrap_or(0).max(heard);
+    let phase = support::break_phase(support::projected(live, remembered, seen_at, at), stop);
+    let answer = (file.break_stop == stop).then_some(()).and(file.break_choice.as_deref().map(|c| c == "allow"));
+    (phase, answer)
+}
+
+/// From an hour before the stop the node rests (Go Max stays switched on,
+/// so it starts again with the update).
+pub(crate) fn pause_for_break(app: &AppHandle) {
+    let slot = app.state::<GoMaxSlot>();
+    if slot.node.lock().map(|g| g.is_some()).unwrap_or(false) {
+        let _ = stop(app);
+    }
+}
+
+/// The owner's answer to the short-break question: "allow" or "not_now".
+#[tauri::command]
+pub fn go_max_break_choice(app: AppHandle, choice: String) -> Result<(), String> {
+    if choice != "allow" && choice != "not_now" {
+        return Err("unknown choice".into());
+    }
+    let stop = effective_stop(&app, crate::wallet::network_heard(&app));
+    let mut file = load_support(&app);
+    file.break_choice = Some(choice);
+    file.break_stop = stop;
+    save_support(&app, &file);
+    crate::wallet::nudge_app(&app);
+    Ok(())
 }
 
 fn support_path(app: &AppHandle) -> Option<std::path::PathBuf> {
@@ -159,43 +227,35 @@ pub(crate) fn support_now(app: &AppHandle, wallet_network: u32) -> SupportView {
         file.seen_at = at;
         save_support(app, &file);
     }
+    let stop = effective_stop(app, wallet_network);
     let state = if live > 0 {
-        support::state(live, None, at, support::STOP_HEIGHT)
+        support::state(live, None, at, stop)
     } else {
-        support::state(remembered, seen_at, at, support::STOP_HEIGHT)
+        support::state(remembered, seen_at, at, stop)
     };
     // The page says up to which block this node version follows the chain
     // (as Lock it Mac, 29 Nov); the home button stays quiet until the stop.
     let stop_at = if live > 0 {
-        support::stop_at(live, None, at, support::STOP_HEIGHT)
+        support::stop_at(live, None, at, stop)
     } else {
-        support::stop_at(remembered, seen_at, at, support::STOP_HEIGHT)
+        support::stop_at(remembered, seen_at, at, stop)
     };
     let text = words::support_notice(state, &words::date_text(stop_at));
     let date: Option<String> = None;
-    SupportView { state, text, ask: file.was_on_node && file.choice.is_none(), choice: file.choice, date }
-}
-
-/// At the stop: the programs stop and Go Max waits for an update. Lock it's
-/// server is left as it is until the owner chooses: nothing switched silently.
-pub(crate) fn expire(app: &AppHandle, was_on_node: bool) {
-    let slot = app.state::<GoMaxSlot>();
-    let running = slot.node.lock().map(|g| g.is_some()).unwrap_or(false);
-    let mut file = load_support(app);
-    if running && !file.was_on_node {
-        file.was_on_node = was_on_node;
-        save_support(app, &file);
+    let (break_phase, break_allowed) = break_now(app, wallet_network);
+    let go_max_on = crate::machine::enabled(app) || file.was_on_node;
+    SupportView {
+        state,
+        text,
+        ask: file.was_on_node && file.choice.is_none(),
+        choice: file.choice,
+        date,
+        break_phase,
+        break_allowed,
+        go_max_on,
+        break_question: words::break_question(),
+        paused_text: words::paused(),
     }
-    if running {
-        let _ = stop(app);
-    }
-}
-
-/// The owner's choice at the stop: "server" (read from Lock it's server
-/// again) or "wait" (for the update; no new blocks meanwhile).
-pub(crate) fn expired_choice(app: &AppHandle) -> Option<String> {
-    let file = load_support(app);
-    if file.was_on_node { file.choice.or_else(|| Some("ask".into())) } else { None }
 }
 
 /// The owner chose at the stop.
@@ -543,6 +603,11 @@ pub(crate) fn start(app: &AppHandle) -> Result<(), String> {
     // the update (as on the Mac).
     if support_now(&app, crate::wallet::network_heard(&app)).state == support::State::Ended {
         return Err(words::ended());
+    }
+    // From an hour before the stop the node rests until its update
+    // (also when Lock it starts after the PC slept past that point).
+    if break_now(&app, crate::wallet::network_heard(&app)).0 == support::Break::Switch {
+        return Err(words::paused());
     }
     if slot.busy.swap(true, Ordering::SeqCst) {
         return Err("Go Max is busy".into());

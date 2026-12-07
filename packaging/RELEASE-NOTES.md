@@ -1,24 +1,45 @@
-# Zecky Lock it for Windows 0.1.0 beta 9
+# Zecky Lock it for Windows 0.1.0 beta 10
 
 A calm, self-custody Zcash wallet for Windows, with Go Max: your own pruned Zcash
 node, optional, on your PC. Free and open source (Apache-2.0).
 **Beta: use small amounts only (under 0.1 ZEC).**
 
-Install it over beta 8: your wallet and Go Max's data stay, and the node carries on
+Install it over beta 9: your wallet and Go Max's data stay, and the node carries on
 where it is (no new sync).
 
 ## Downloads
 
 | File | What |
 |---|---|
-| `ZeckyLockIt-0.1.0-beta.9-setup.exe` | Installer. Per-user, no admin rights needed. |
-| `ZeckyLockIt-0.1.0-beta.9-portable.zip` | The same app as a folder: unzip and run `Zecky Lock it.exe`. |
+| `ZeckyLockIt-0.1.0-beta.10-setup.exe` | Installer. Per-user, no admin rights needed. |
+| `ZeckyLockIt-0.1.0-beta.10-portable.zip` | The same app as a folder: unzip and run `Zecky Lock it.exe`. |
 | `SHA256SUMS.txt`, `SHA256SUMS.txt.asc` | Checksums, and my signature on them. |
 | `zecky-release-key.asc` | My public signing key. Fingerprint: `5FAF 9FC6 6F04 5B5F 7148 4960 77EB 552B C4BF DDD8`. |
 
 **Check before you run it:** see `VERIFY.txt`.
 
 Needs Windows 10 (1903+) or 11, x64. Go Max needs about 30 GB free.
+
+## What's new in beta 10 (bug fix)
+
+Go Max's node (Zakura 1.9.0) stops following the chain at block 3,660,343, about
+10 Dec, until its next version is out. This update handles that calmly:
+
+- The Go Max page says: "Node update follows. Zakura's next version is expected
+  before 10 Dec; Lock it will update your node when it's out."
+- About 48 hours before (from block 3,653,431) Lock it asks once: may it read from
+  a public server during the short break? Allow / Not now. Your answer is kept.
+- About an hour before the stop (from block 3,660,199) the node rests. If you
+  allowed it, Lock it reads from a public server and the status line says "Using a
+  public server until your node update". If not, Go Max pauses with a plain
+  message; your wallet stays viewable. Nothing switches without you.
+- Reading from a public server does not go over Tor on Windows; sending stays over
+  Tor.
+- A PC that slept past that point, or Lock it started later, is handled at once:
+  no node that refuses to start.
+- Once a Lock it update brings the next node version and it has caught up, Lock it
+  reads from your own node again by itself.
+- Nothing changes for wallets without Go Max.
 
 ## What's new in beta 9
 
@@ -65,11 +86,8 @@ The same as Lock it for Mac (build 18):
 - Fix: the lock icon is set on the window itself, for the taskbar.
 - Clearer message for a payment request Lock it cannot read.
 
-Same node as beta 8: Zakura 1.9.0 and the NU7 build of Zaino. This node version
-follows the chain up to block 3,660,343, about 10 Dec. A bug-fix update next week
-brings an earlier notice and, if you allow it, a public server for the short break
-until the new node version; until then, Go Max stops at that block and asks what
-you want. Your Zcash is not affected.
+Same node as beta 8: Zakura 1.9.0 and the NU7 build of Zaino. Your Zcash is not
+affected.
 
 ## What's new in beta 8
 

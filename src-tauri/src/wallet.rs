@@ -51,6 +51,12 @@ pub struct SyncView {
     /// Up to date with the newest blocks while older blocks (for a wallet
     /// just added) are still being checked.
     older: bool,
+    /// Reading from a public server for the node's short break.
+    on_break: bool,
+    /// The short-break question waits for an answer.
+    break_ask: bool,
+    /// Its words (from the rules), when it waits.
+    break_text: Option<String>,
 }
 
 /// The wallet's place in the app.
@@ -71,6 +77,9 @@ pub struct WalletSlot {
     /// Messages waiting to be shown, oldest first.
     arrival_queue: Mutex<std::collections::VecDeque<lockit_wallet::Arrival>>,
     sync: Mutex<SyncView>,
+    /// The node's short break around its stop (see go_max::break_now).
+    on_break: std::sync::atomic::AtomicBool,
+    break_ask: std::sync::atomic::AtomicBool,
     nudge: Mutex<Option<mpsc::Sender<()>>>,
     /// The words while the lock is open (after "Really open the lock?" and
     /// the keys). Let go when it closes, after a payment and when the
@@ -288,6 +297,13 @@ fn reading_server(app: &AppHandle, _wallet: &Wallet) -> Server {
     app.state::<WalletSlot>().reading.lock().ok().and_then(|r| r.clone()).unwrap_or_else(|| chosen_server(app))
 }
 
+/// The public server for the node's short break: the one chosen in
+/// Settings, or the default when Go Max was chosen.
+fn public_for_break(app: &AppHandle) -> Server {
+    let chosen = chosen_server(app);
+    if matches!(chosen, Server::OwnNode { .. }) { Server::default_public() } else { chosen }
+}
+
 /// Where this round reads from. The node only when it has caught up and
 /// still has the oldest block the wallet has to scan; otherwise the chosen
 /// server, and the Go Max page says why (as on Lock it Mac).
@@ -351,7 +367,10 @@ fn set_sync(app: &AppHandle, state: &str, server: &Server, problem: Option<Strin
         }
     }
     let older = state == "up_to_date" && slot.sync.lock().map(|s| s.older).unwrap_or(false);
-    let view = SyncView { state: state.into(), server: server.label(), problem, older };
+    let on_break = slot.on_break.load(std::sync::atomic::Ordering::SeqCst);
+    let break_ask = slot.break_ask.load(std::sync::atomic::Ordering::SeqCst);
+    let break_text = break_ask.then(lockit_node::rules::words::break_question);
+    let view = SyncView { state: state.into(), server: server.label(), problem, older, on_break, break_ask, break_text };
     if let Ok(mut sync) = slot.sync.lock() {
         *sync = view;
     };
@@ -376,18 +395,27 @@ pub fn start_syncing(app: AppHandle) {
                     if wallet.exists() {
                         let slot = app.state::<WalletSlot>();
                         let was_on_node = slot.reading.lock().ok().and_then(|r| r.clone()).is_some_and(|s| matches!(s, Server::OwnNode { .. }));
-                        // This node version's last block: at the stop, Go Max
-                        // stops, and nothing switches without the owner.
+                        // This node version's last block (owner's plan, 4 Dec):
+                        // asked once 48 hours before; from an hour before, the
+                        // node rests and, only with the owner's OK, Lock it
+                        // reads from a public server. Without Go Max nothing
+                        // changes. Nothing switches silently.
                         let heard = network_heard(&app);
-                        let ended = crate::go_max::support_now(&app, heard).state == support::State::Ended;
-                        if ended {
-                            crate::go_max::expire(&app, was_on_node);
+                        let _ = crate::go_max::support_now(&app, heard);
+                        let (phase, allowed) = crate::go_max::break_now(&app, heard);
+                        let go_max_on = crate::machine::enabled(&app) || was_on_node;
+                        let resting = go_max_on && phase == support::Break::Switch;
+                        if resting {
+                            crate::go_max::pause_for_break(&app);
                         }
-                        let waiting = ended && matches!(crate::go_max::expired_choice(&app).as_deref(), Some("ask") | Some("wait"));
+                        let on_break = resting && allowed == Some(true);
+                        let waiting = resting && allowed != Some(true);
+                        slot.on_break.store(on_break, std::sync::atomic::Ordering::SeqCst);
+                        slot.break_ask.store(go_max_on && phase != support::Break::Before && allowed.is_none(), std::sync::atomic::Ordering::SeqCst);
                         if waiting {
                             set_sync(&app, "waiting_update", &Server::OwnNode { port: 8137 }, None);
                         } else {
-                            let (server, older) = choose_server(&app, &wallet);
+                            let (server, older) = if on_break { (public_for_break(&app), None) } else { choose_server(&app, &wallet) };
                             let on_node = matches!(server, Server::OwnNode { .. });
                             if let Ok(mut notes) = slot.notes.lock() {
                                 notes.older = older;

@@ -16,6 +16,57 @@ pub mod support {
     /// `MAINNET_EOS_HEIGHT` of Zakura 1.9.0: about Dec 10, 2026 (1.8.5 to
     /// 1.8.9 stopped at 3,643,309, about Dec 5).
     pub const STOP_HEIGHT: u32 = 3_660_343;
+    /// The bundled zakurad.exe (Zakura 1.9.0, `--features sprout`), whose
+    /// stop is [`STOP_HEIGHT`]: the two change together.
+    pub const ZAKURAD_SHA256: &str = "19f7488e3a54a735941c1afa67fbd0bf4545fc9eac6002131914a033f4274d87";
+    /// The stop's day, for the texts.
+    pub const STOP_DAY: &str = "10 Dec";
+    /// The short break: Lock it asks once, 48 hours of blocks before the
+    /// stop (for 1.9.0: from block 3,653,431) ...
+    pub const ASK_BEFORE: u32 = 6_912;
+    /// ... and, if allowed, reads from a public server from about an hour
+    /// before it (for 1.9.0: from block 3,660,199).
+    pub const SWITCH_BEFORE: u32 = 144;
+
+    /// Where the short break around the stop stands.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+    #[serde(rename_all = "snake_case")]
+    pub enum Break {
+        /// Nothing yet.
+        Before,
+        /// Ask once (Allow / Not now).
+        Ask,
+        /// From an hour before the stop: the node rests; with the owner's
+        /// OK Lock it reads from a public server.
+        Switch,
+    }
+
+    /// The network height to judge the break by: the newest verified height,
+    /// or the remembered one moved on by the clock (a PC that slept past the
+    /// switch), whichever is higher. A remembered height never counts above
+    /// what the clock allows.
+    pub fn projected(live: u32, remembered: u32, seen_at: Option<i64>, now: i64) -> u32 {
+        let moved = if remembered > 0 {
+            let elapsed = seen_at.map(|at| (now - at).max(0)).unwrap_or(0);
+            remembered.saturating_add(u32::try_from(elapsed / BLOCK_SECONDS).unwrap_or(u32::MAX)).min(plausible_max(now))
+        } else {
+            0
+        };
+        live.max(moved)
+    }
+
+    /// The break's phase at a network height (0: nothing heard yet).
+    pub fn break_phase(projected: u32, stop: u32) -> Break {
+        if projected == 0 {
+            Break::Before
+        } else if projected.saturating_add(SWITCH_BEFORE) >= stop {
+            Break::Switch
+        } else if projected.saturating_add(ASK_BEFORE) >= stop {
+            Break::Ask
+        } else {
+            Break::Before
+        }
+    }
     /// Seconds per block since NU7.
     pub const BLOCK_SECONDS: i64 = 25;
     /// The notice starts two weeks of blocks before the stop.
@@ -715,8 +766,33 @@ pub mod words {
     pub fn support_notice(state: super::support::State, stop_date: &str) -> Option<String> {
         match state {
             super::support::State::Ended => Some(ended()),
-            super::support::State::Fine | super::support::State::Soon { .. } => Some(follows_until(stop_date)),
+            super::support::State::Fine | super::support::State::Soon { .. } => {
+                let _ = stop_date;
+                Some(update_follows())
+            }
         }
+    }
+
+    /// On the Go Max page until the stop (owner's text, 4 Dec).
+    pub fn update_follows() -> String {
+        format!("Node update follows. Zakura's next version is expected before {}; Lock it will update your node when it's out.", super::support::STOP_DAY)
+    }
+
+    /// Asked once, 48 hours before the stop. Reading from a public server
+    /// does not go over Tor on Windows; sending does.
+    pub fn break_question() -> String {
+        format!(
+            "Your node takes a short break around {} until its update arrives. Lock it can read from a public server in the meantime; sending stays over Tor.",
+            super::support::STOP_DAY
+        )
+    }
+
+    /// The status line while reading from a public server for the break.
+    pub const ON_BREAK: &str = "Using a public server until your node update";
+
+    /// At the stop without the owner's OK.
+    pub fn paused() -> String {
+        "Go Max is paused: this node version has reached its last block. Lock it will update your node when the new version is out. Your wallet stays viewable, and sending stays over Tor.".into()
     }
 
     /// Before the stop.
@@ -861,9 +937,11 @@ mod tests {
     #[test]
     fn the_stop_block_is_zakuras() {
         assert_eq!(STOP_HEIGHT, 3_660_343);
-        // Before the stop Go Max just runs: no notice, only at the stop.
-        assert_eq!(words::support_notice(support::State::Fine, "Dec 10"), Some(words::follows_until("Dec 10")));
-        assert_eq!(words::support_notice(support::State::Soon { at: NOW }, "Dec 10"), Some(words::follows_until("Dec 10")));
+        assert_eq!(support::ZAKURAD_SHA256.len(), 64);
+        assert!(support::ZAKURAD_SHA256.starts_with("19f7488e"));
+        // Before the stop: the owner's calm line (from the beta 9 bug fix).
+        assert_eq!(words::support_notice(support::State::Fine, "Dec 10"), Some(words::update_follows()));
+        assert_eq!(words::support_notice(support::State::Soon { at: NOW }, "Dec 10"), Some(words::update_follows()));
         assert_eq!(words::support_notice(support::State::Ended, "Dec 10"), Some(words::ended()));
         assert!(words::ended().contains("block 3,660,343"));
         assert_eq!(
@@ -972,5 +1050,47 @@ mod tests {
     fn a_failed_switch_names_both_servers() {
         assert_eq!(words::could_not_connect("example.org", "zec.rocks"), "Could not connect to example.org. Lock it stays on zec.rocks.");
         assert_eq!(words::unsettled("zec.rocks"), "Lock it could not connect to zec.rocks yet · trying again.");
+    }
+
+    /// The short break around the stop (owner's plan, 4 Dec): ask once from
+    /// 48 hours of blocks before it, switch from about an hour before it.
+    #[test]
+    fn break_phases_at_the_owners_blocks() {
+        use support::{break_phase, Break};
+        assert_eq!(STOP_HEIGHT - support::ASK_BEFORE, 3_653_431);
+        assert_eq!(STOP_HEIGHT - support::SWITCH_BEFORE, 3_660_199);
+        assert_eq!(break_phase(0, STOP_HEIGHT), Break::Before, "nothing heard yet: nothing");
+        assert_eq!(break_phase(3_653_430, STOP_HEIGHT), Break::Before);
+        assert_eq!(break_phase(3_653_431, STOP_HEIGHT), Break::Ask);
+        assert_eq!(break_phase(3_660_198, STOP_HEIGHT), Break::Ask);
+        assert_eq!(break_phase(3_660_199, STOP_HEIGHT), Break::Switch);
+        assert_eq!(break_phase(STOP_HEIGHT + 500, STOP_HEIGHT), Break::Switch, "already past");
+        // The next Zakura moves the stop on: back to nothing (and the node).
+        assert_eq!(break_phase(3_660_400, STOP_HEIGHT + 100_000), Break::Before);
+    }
+
+    /// A PC that slept past the switch: the remembered height moved on by
+    /// the clock counts at once; a node that halted does not hold it back.
+    #[test]
+    fn a_pc_waking_past_the_switch_counts_the_clock() {
+        use support::{break_phase, projected, Break};
+        let now = 1_796_830_000; // 9 Dec 2026, about block 3,661,400
+        let seen = now - 10 * 3_600;
+        let remembered = 3_660_000;
+        let p = projected(3_660_000, remembered, Some(seen), now);
+        assert_eq!(p, 3_660_000 + 1_440);
+        assert_eq!(break_phase(p, STOP_HEIGHT), Break::Switch);
+        assert_eq!(projected(3_655_000, 0, None, now), 3_655_000, "nothing remembered: the live height");
+        // A remembered height is never moved past what the clock allows.
+        assert!(projected(0, 9_000_000, Some(now), now) <= support::plausible_max(now));
+    }
+
+    #[test]
+    fn break_texts_are_the_owners() {
+        assert_eq!(words::update_follows(), "Node update follows. Zakura's next version is expected before 10 Dec; Lock it will update your node when it's out.");
+        assert!(words::break_question().starts_with("Your node takes a short break around 10 Dec until its update arrives."));
+        assert!(words::break_question().contains("sending stays over Tor"));
+        assert!(!words::break_question().contains("through Tor"), "reading is not over Tor on Windows");
+        assert_eq!(words::ON_BREAK, "Using a public server until your node update");
     }
 }

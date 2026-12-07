@@ -69,6 +69,11 @@ struct Prefs {
     enabled: bool,
 }
 
+/// Whether the owner left Go Max switched on.
+pub(crate) fn enabled(app: &AppHandle) -> bool {
+    load(app).enabled
+}
+
 /// Remembers whether the owner wants Go Max on.
 pub(crate) fn set_enabled(app: &AppHandle, on: bool) {
     let mut prefs = load(app);

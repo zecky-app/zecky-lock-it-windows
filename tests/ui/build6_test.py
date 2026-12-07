@@ -84,11 +84,11 @@ async def main():
                      "support": {"state": {"state": "ended"}, "text": "This node version follows the Zcash chain up to block 3,643,309, and the network is now past it. Go Max carries on after an update of Lock it; the node's data is kept. Your Zcash is not affected.", "ask": True, "choice": None, "date": None}}
             pg = await page_with(b, base, {"goMax": ended})
             await pg.click("#go-max-coin"); await pg.wait_for_timeout(400)
-            choice = await pg.text_content("#gm-choice-text")
-            check("6 asks at the stop", "Nothing is switched without you." in choice and await pg.is_visible("#gm-wait") and await pg.is_visible("#gm-use-server"), choice)
+            # Since the beta 10 bug fix the stop is handled by the short break
+            # (break_test.py); the old "public server or wait" choice is gone.
+            check("6 no old choice at the stop", not await pg.is_visible("#gm-choice"))
+            check("6 ended text shown", "now past it" in (await pg.text_content("#gm-support")))
             check("6 coin needs update", (await pg.text_content("#coin-sub")) == "Needs an update")
-            await pg.click("#gm-wait"); await pg.wait_for_timeout(200)
-            check("6 wait is sent", ["go_max_choose_at_stop", {"choice": "wait"}] in await pg.evaluate("window.__calls"))
             await pg.close()
 
             # 7. Send names the paying wallet (two wallets), and not with one.

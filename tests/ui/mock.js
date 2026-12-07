@@ -13,7 +13,7 @@ window.__calls = [];
   const overview = () => ({
     exists: true, keys: [{ kind: "device_hello", label: "This PC" }],
     balance: { spendable: 2240000, pending: 0, total: 2240000, scanned_height: m.scanned || 3600000, chain_tip: 3600000, progress: 1, birthday: 3100000, scan_from: m.scanFrom || 3100000, to_scan: m.toScan || [], orchard: m.orchard || 0, ironwood: 0, sapling: 0, transparent: m.transparent || 0 },
-    sync: { state: m.syncing ? "syncing" : "up_to_date", server: "zec.rocks", problem: null, older: Boolean(m.older) }, unsent: false,
+    sync: Object.assign({ state: m.syncing ? "syncing" : "up_to_date", server: "zec.rocks", problem: null, older: Boolean(m.older), on_break: false, break_ask: false, break_text: null }, m.sync || {}), unsent: false,
     pace: m.pace || { open: 0, minutes: null, newest_checked: true, own_checked: true }, lock_open: m.lockOpen, problems: [],
     settings: { server: m.server || null, tor: true, wait: 0, ask_on_start: false, current: m.current, names: {}, order: [], hidden: m.hidden },
     wallets: m.wallets,
@@ -55,6 +55,7 @@ window.__calls = [];
       case "wallet_take_arrival": return (m.arrivals || []).shift() || null;
       case "sealit_start": return { frames: ["<svg xmlns='http://www.w3.org/2000/svg'/>"], cupcake: Boolean(m.cupcakeSigner), large_kb: m.largeKb || null };
       case "go_max_view": return m.goMax;
+      case "go_max_break_choice": (m.breakChoices = m.breakChoices || []).push(args.choice); if (m.sync) m.sync.break_ask = false; return null;
       case "settings_get": return { settings: { tor: true, wait: 0 }, reading_from: "zec.rocks", version: "0.1.5" };
       case "wallet_prepare": (m.prepared = m.prepared || []).push(args); return { to: args.to, amount: 1000000, fee: 15000, total: 1015000 };
       // Several recipients (Lock it Mac build 18): the Rust side's rules, simplified.

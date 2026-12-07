@@ -172,6 +172,13 @@
       </button>
       <p class="value-line" id="value-line" hidden></p>
       <p class="value-line" id="older-line" hidden title="Lock it checks the newest blocks first. Payments from older blocks are still being added to this wallet.">Still checking older blocks · may grow</p>
+      <div class="break-ask" id="break-ask" hidden>
+        <p id="break-ask-text"></p>
+        <div class="inline">
+          <button type="button" class="secondary narrow" id="break-allow">Allow</button>
+          <button type="button" class="link-gold" id="break-not-now">Not now</button>
+        </div>
+      </div>
       <button type="button" class="held-line" id="held-line"></button>
       <button type="button" class="move-line" id="move-ironwood" hidden></button>
       <button type="button" class="move-line" id="move-lockin" hidden></button>
@@ -979,8 +986,8 @@
         <div class="gm-choice" id="gm-choice" hidden>
           <p class="small quiet" id="gm-choice-text"></p>
           <div class="inline">
-            <button type="button" class="secondary narrow" id="gm-use-server">Use zec.rocks</button>
-            <button type="button" class="secondary narrow" id="gm-wait">Wait for the update</button>
+            <button type="button" class="secondary narrow" id="gm-use-server">Allow</button>
+            <button type="button" class="secondary narrow" id="gm-wait">Not now</button>
           </div>
         </div>
         <div class="gm-stopped" id="gm-stopped" hidden>

@@ -433,6 +433,7 @@ pub fn run() {
             go_max::go_max_remove_data,
             go_max::go_max_set_data_drive,
             go_max::go_max_choose_at_stop,
+            go_max::go_max_break_choice,
             machine::go_max_check_computer,
             machine::go_max_drives,
             machine::go_max_prefs,

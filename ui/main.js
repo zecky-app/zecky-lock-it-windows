@@ -579,10 +579,18 @@ function renderHome() {
   status.classList.remove("attention");
   const behind = b.chain_tip > 0 ? b.chain_tip - b.scanned_height : null;
   const nearly = behind !== null && behind <= 3;
+  // The node's short break around its stop: asked once, on the home screen.
+  const ask = $("break-ask");
+  ask.hidden = !sync.break_ask;
+  if (sync.break_ask) $("break-ask-text").textContent = sync.break_text || "";
   if (sync.state === "waiting_update") {
     dot.classList.add("gold");
-    status.textContent = "Waiting for the Go Max update · no new blocks";
+    status.textContent = "Go Max is paused until its update · no new blocks";
     status.title = "Open Go Max";
+  } else if (sync.on_break && (sync.state === "up_to_date" || nearly)) {
+    dot.classList.add("green");
+    status.textContent = "Using a public server until your node update";
+    status.title = "Sync details";
   } else if (sync.state === "problem" && !nearly) {
     dot.classList.add("red");
     status.classList.add("attention");
@@ -3817,26 +3825,41 @@ function showNote(id, text) {
 }
 /// This node version's last block: a quiet line on the page (as Lock it Mac), and at the
 /// stop the choice between the server and waiting (never switched silently).
+/// The node's short break around its stop (owner's plan, 4 Dec): the calm
+/// line, the question once, the pause, or reading from a public server.
 function renderSupport(view) {
   const support = view.support;
-  const server = chosenServerLabel();
-  showNote("gm-support", support && support.text);
-  const ended = support && support.state && support.state.state === "ended";
   const box = $("gm-choice");
-  box.hidden = !ended;
-  if (!ended) return;
-  $("gm-use-server").textContent = `Use ${server}`;
-  if (support.choice === "wait") {
-    $("gm-choice-text").textContent = "Waiting for the update. Until then Lock it does not see new blocks, so no new payments.";
-  } else if (support.ask) {
-    $("gm-choice-text").textContent = `Until then, choose: read the chain from a public server (${server}), which sees this PC's internet address, or wait for the update. Nothing is switched without you.`;
-  } else {
-    $("gm-choice-text").textContent = `Until the update, Lock it reads the chain from ${server}.`;
+  const phase = support && support.go_max_on ? support.break_phase : "before";
+  const answer = support ? support.break_allowed : null;
+  let line = support && support.text;
+  box.hidden = true;
+  if (phase === "switch" && answer === true) {
+    line = "Using a public server until your node update. Sending stays over Tor.";
+  } else if (phase === "switch") {
+    line = support.paused_text;
+    box.hidden = false;
+    $("gm-choice-text").textContent = "Lock it can read from a public server until then; sending stays over Tor. Nothing switches without you.";
+    $("gm-use-server").textContent = "Use a public server until then";
+    $("gm-use-server").hidden = false;
+    $("gm-wait").hidden = true;
+  } else if (phase === "ask" && answer === null) {
+    box.hidden = false;
+    $("gm-choice-text").textContent = support.break_question;
+    $("gm-use-server").textContent = "Allow";
+    $("gm-use-server").hidden = false;
+    $("gm-wait").hidden = false;
   }
-  const choosing = support.ask || support.choice === "wait";
-  $("gm-use-server").hidden = !choosing;
-  $("gm-wait").hidden = !support.ask;
+  showNote("gm-support", line);
 }
+
+async function answerBreak(choice) {
+  await invoke("go_max_break_choice", { choice }).catch((p) => say(nodeMessage, describe(p)));
+  $("break-ask").hidden = true;
+  refreshGoMax();
+}
+$("break-allow").addEventListener("click", () => answerBreak("allow"));
+$("break-not-now").addEventListener("click", () => answerBreak("not_now"));
 
 /// The data overview: counted on this PC from the node's own counters.
 function renderData(data) {
@@ -3987,14 +4010,8 @@ $("gm-remove").addEventListener("click", async () => {
     if (text && text !== "cancelled") say(nodeMessage, text);
   }
 });
-$("gm-use-server").addEventListener("click", async () => {
-  await invoke("go_max_choose_at_stop", { choice: "server" }).catch((p) => say(nodeMessage, describe(p)));
-  refreshGoMax();
-});
-$("gm-wait").addEventListener("click", async () => {
-  await invoke("go_max_choose_at_stop", { choice: "wait" }).catch((p) => say(nodeMessage, describe(p)));
-  refreshGoMax();
-});
+$("gm-use-server").addEventListener("click", () => answerBreak("allow"));
+$("gm-wait").addEventListener("click", () => answerBreak("not_now"));
 
 async function refreshGoMax() {
   refreshPowerOption();
@@ -4092,6 +4109,8 @@ async function refreshCoin() {
     text = "Stopping";
   } else if (view.paused) {
     text = "Paused · on battery"; tone = "gold"; badge.hidden = false; badge.classList.add("gold");
+  } else if (view.support && view.support.go_max_on && view.support.break_phase === "switch") {
+    text = view.support.break_allowed ? "Short break · public server" : "Short break · until its update"; tone = "gold"; badge.hidden = false; badge.classList.add("gold");
   } else if (view.support && view.support.state && view.support.state.state === "ended") {
     glyph = "warn"; text = "Needs an update"; tone = "gold"; badge.hidden = false; badge.classList.add("gold");
   } else if (view.stopped_while_starting || view.retrying) {
