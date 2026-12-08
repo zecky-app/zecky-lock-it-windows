@@ -877,6 +877,19 @@ impl GoMaxSlot {
     /// service answers and the node has caught up with the network. Never
     /// waits for a busy Go Max.
     /// `heard` is the newest height a wallet server reported (0 if none).
+    /// NU8 Phase 1: what the own node says about the next upgrade, or
+    /// `None` when there is no running node to ask.
+    pub fn nu8_said(&self) -> Option<lockit_wallet::nu8::Said> {
+        use lockit_wallet::nu8::{said, Said};
+        let guard = self.node.try_lock().ok()?;
+        let node = guard.as_ref()?;
+        Some(match node.pending_upgrade() {
+            Ok(Some((name, height))) => said(&name, height),
+            Ok(None) => Said::Nothing,
+            Err(_) => Said::NoAnswer,
+        })
+    }
+
     pub fn own_node_height(&self, heard: u32) -> Option<u32> {
         if self.busy.load(Ordering::SeqCst) {
             return None;

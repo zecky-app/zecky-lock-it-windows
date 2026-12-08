@@ -232,6 +232,33 @@ pub(crate) async fn submit(raw: &[u8], reading_from: &Server, over_tor: bool, to
     Ok(accepted)
 }
 
+/// NU8 Phase 1: what each quorum server says about the next upgrade, each
+/// over its own Tor circuit. Nothing is stored.
+pub(crate) async fn upgrade_claims(tor_dir: &Path) -> Vec<(&'static str, crate::nu8::Said)> {
+    use crate::nu8::{said, Said, QUORUM};
+    let none = || QUORUM.iter().map(|(_, who)| (*who, Said::NoAnswer)).collect::<Vec<_>>();
+    if std::fs::create_dir_all(tor_dir).is_err() {
+        return none();
+    }
+    let Ok(Ok(tor)) = tokio::time::timeout(TOR_PATIENCE, tor::Client::create(tor_dir, |_| {})).await else {
+        return none();
+    };
+    let asks = QUORUM.iter().map(|(host, who)| {
+        let circuit = tor.isolated_client();
+        async move {
+            let answer = async {
+                let uri: Uri = format!("https://{host}:443").parse().ok()?;
+                let mut client = circuit.connect_to_lightwalletd(uri, false).await.ok()?;
+                let info = client.get_lightd_info(zcash_client_backend::proto::service::Empty {}).await.ok()?.into_inner();
+                Some(said(&info.upgrade_name, info.upgrade_height))
+            };
+            let said = tokio::time::timeout(TOR_PATIENCE, answer).await.ok().flatten().unwrap_or(Said::NoAnswer);
+            (*who, said)
+        }
+    });
+    futures_util::future::join_all(asks).await
+}
+
 /// The price of 1 ZEC (USD, EUR, BTC) from CoinGecko, over Tor: used while
 /// Tor sending is on, so the price service does not see this PC's internet
 /// address either (Lock it Mac, 22 Nov 2026). Never falls back to a direct

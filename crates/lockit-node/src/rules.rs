@@ -598,6 +598,14 @@ mod send_rule_tests {
 
 /// The words, the same as on Lock it Mac (Windows: "this PC").
 pub mod words {
+    /// NU8 Phase 1: sending paused before an agreed NU8 height.
+    pub fn nu8_paused_before(height: u32) -> String {
+        format!(
+            "The Zcash network upgrades to NU8 at block {}. Sending waits for a Zecky update. Your Zcash is safe and receiving keeps working. Nothing was sent.",
+            grouped(height)
+        )
+    }
+
     /// Sending while the network is on NU8 and this engine is not yet.
     pub const NU8_SENDING_PAUSED: &str = "The Zcash network has upgraded (NU8). Sending waits for a Zecky update. Your Zcash is safe and receiving keeps working. Nothing was sent.";
 
@@ -1105,5 +1113,13 @@ mod tests {
         assert!(text.starts_with("The Zcash network has upgraded (NU8)."));
         assert!(text.contains("Your Zcash is safe and receiving keeps working."));
         assert!(text.ends_with("Nothing was sent."));
+    }
+
+    #[test]
+    fn the_nu8_pause_before_names_the_block() {
+        assert_eq!(
+            words::nu8_paused_before(3_760_000),
+            "The Zcash network upgrades to NU8 at block 3,760,000. Sending waits for a Zecky update. Your Zcash is safe and receiving keeps working. Nothing was sent."
+        );
     }
 }

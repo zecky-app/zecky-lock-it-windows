@@ -966,6 +966,34 @@ pub(crate) fn nu8_pause() -> CommandResult<()> {
     Ok(())
 }
 
+/// NU8 Phase 1 (debug builds only): own node first, else 2-of-3 public
+/// servers over Tor. Sending pauses from 40 blocks before an agreed height.
+/// Asked at the moment a payment is worked out; nothing is stored.
+pub(crate) async fn nu8_phase1(app: &AppHandle) -> CommandResult<()> {
+    use lockit_wallet::nu8::{self, Decision, Said};
+    let reading_own = matches!(reading_server(app, &wallet(app)?), Server::OwnNode { .. });
+    let outcome = nu8::check(nu8::ENABLED, || async {
+        let own = if reading_own { app.state::<GoMaxSlot>().nu8_said() } else { None };
+        if matches!(own, Some(Said::Nothing | Said::Nu8At(_))) {
+            return (own, Vec::new());
+        }
+        let public = match wallet(app) {
+            Ok(w) => w.nu8_public_claims().await,
+            Err(_) => nu8::QUORUM.iter().map(|(_, who)| (*who, Said::NoAnswer)).collect(),
+        };
+        (own, public)
+    })
+    .await;
+    let Some((decision, line)) = outcome else { return Ok(()) };
+    eprintln!("{line}");
+    if nu8::pauses(decision, network_heard(app)) {
+        if let Decision::Nu8At(height) = decision {
+            return Err(problem(lockit_node::rules::words::nu8_paused_before(height)));
+        }
+    }
+    Ok(())
+}
+
 /// A signed payment that never got through and has since expired is
 /// dropped: it was never paid. Says so once; a payment that is still valid
 /// keeps waiting for "Send again".
@@ -992,6 +1020,7 @@ pub async fn wallet_prepare(
     fee_included: Option<bool>,
 ) -> CommandResult<Prepared> {
     nu8_pause()?;
+    nu8_phase1(&app).await?;
     check_waiting_payment(&app, &slot)?;
     let max = max.unwrap_or(false);
     let fee_included = fee_included.unwrap_or(false) && !max;
@@ -1118,6 +1147,7 @@ pub async fn wallet_prepare_batch(
     rows: Vec<lockit_wallet::batch::BatchRow>,
 ) -> CommandResult<PreparedBatch> {
     nu8_pause()?;
+    nu8_phase1(&app).await?;
     check_waiting_payment(&app, &slot)?;
     let (contacts, only_saved) = saved_contacts(&app);
     let payments = lockit_wallet::batch::request_from_rows(&rows, &|t| address_named(&contacts, t), &|t| lockit_wallet::is_valid_address(t))
@@ -1416,6 +1446,7 @@ pub(crate) fn worked_out_too_long_ago(app: &AppHandle, payment: &PreparedPayment
 #[tauri::command]
 pub async fn wallet_send_again(app: AppHandle, slot: State<'_, WalletSlot>, over_tor: bool) -> CommandResult<Sent> {
     nu8_pause()?;
+    nu8_phase1(&app).await?;
     let signed = slot.unsent.lock().map_err(|_| problem("the app is in an unknown state"))?.take()
         .ok_or_else(|| problem("there is no payment waiting"))?;
     if signed.expired_at(network_heard(&app)) {
@@ -1429,6 +1460,7 @@ pub async fn wallet_send_again(app: AppHandle, slot: State<'_, WalletSlot>, over
 #[tauri::command]
 pub async fn wallet_plan_move(app: AppHandle, slot: State<'_, WalletSlot>, kind: String) -> CommandResult<Prepared> {
     nu8_pause()?;
+    nu8_phase1(&app).await?;
     check_waiting_payment(&app, &slot)?;
     let wallet = wallet(&app)?;
     ready_to_send(&app, &slot, &wallet)?;

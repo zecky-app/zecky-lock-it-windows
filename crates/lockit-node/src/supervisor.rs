@@ -289,6 +289,11 @@ impl GoMax {
         self.rpc().status()
     }
 
+    /// NU8 Phase 1: the node's next pending upgrade (name, height).
+    pub fn pending_upgrade(&self) -> Result<Option<(String, u64)>> {
+        self.rpc().pending_upgrade()
+    }
+
     /// Whether wallets can connect yet (Zaino's port is open).
     pub fn wallet_ready(&self) -> bool {
         TcpStream::connect_timeout(&self.settings.wallet_address(), Duration::from_millis(500)).is_ok()

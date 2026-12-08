@@ -22,6 +22,7 @@ mod cache;
 pub mod csv;
 pub mod cupcake;
 mod net;
+pub mod nu8;
 mod phrase;
 mod rng_compat;
 pub mod sealit;

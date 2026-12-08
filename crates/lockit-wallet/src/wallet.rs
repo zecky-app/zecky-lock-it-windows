@@ -1291,6 +1291,11 @@ impl Wallet {
         db.get_wallet_birthday().ok().flatten().map(u32::from).unwrap_or(0)
     }
 
+    /// NU8 Phase 1: each quorum operator's answer, over Tor. Stateless.
+    pub async fn nu8_public_claims(&self) -> Vec<(&'static str, crate::nu8::Said)> {
+        net::upgrade_claims(&self.tor_dir()).await
+    }
+
     /// The newest block height the server knows.
     pub async fn chain_tip(server: &Server) -> Result<u32> {
         let mut client = server.connect().await?;

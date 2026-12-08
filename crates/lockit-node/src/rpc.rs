@@ -108,6 +108,16 @@ struct PeerInfo {
     inbound: bool,
 }
 
+/// The pending upgrade with the lowest height in a getblockchaininfo answer.
+pub fn pending_from(info: &Value) -> Option<(String, u64)> {
+    info.get("upgrades")?
+        .as_object()?
+        .values()
+        .filter(|u| u.get("status").and_then(Value::as_str) == Some("pending"))
+        .filter_map(|u| Some((u.get("name")?.as_str()?.to_owned(), u.get("activationheight")?.as_u64()?)))
+        .min_by_key(|(_, height)| *height)
+}
+
 impl NodeRpc {
     /// A client for the node at `address`, using the cookie at `cookie`.
     pub fn new(address: SocketAddr, cookie: impl Into<PathBuf>) -> Self {
@@ -120,6 +130,12 @@ impl NodeRpc {
     /// methods answer with an error until the first block arrives.
     pub fn is_ready(&self) -> bool {
         self.post("getblockchaininfo", json!([])).is_ok()
+    }
+
+    /// NU8 Phase 1: the next pending upgrade from getblockchaininfo's
+    /// "upgrades" (status "pending", lowest height), as (name, height).
+    pub fn pending_upgrade(&self) -> Result<Option<(String, u64)>> {
+        Ok(pending_from(&self.call("getblockchaininfo", json!([]))?))
     }
 
     /// Reads the status.
@@ -173,5 +189,28 @@ impl NodeRpc {
             Err(error) => return Err(Error::Rpc(error.to_string())),
         };
         response.into_json().map_err(|e| Error::Rpc(format!("the node's answer was not JSON: {e}")))
+    }
+}
+
+#[cfg(test)]
+mod pending_tests {
+    use super::pending_from;
+    use serde_json::json;
+
+    #[test]
+    fn the_lowest_pending_upgrade_is_read() {
+        let info = json!({"upgrades": {
+            "c8e71055": {"name": "NU6", "activationheight": 2726400, "status": "active"},
+            "77190ad9": {"name": "NU7", "activationheight": 3543405, "status": "active"},
+            "42e13092": {"name": "NU8", "activationheight": 3760000, "status": "pending"},
+            "ffffffff": {"name": "NU9", "activationheight": 3900000, "status": "pending"}
+        }});
+        assert_eq!(pending_from(&info), Some(("NU8".into(), 3_760_000)));
+    }
+
+    #[test]
+    fn nothing_pending_or_no_upgrades_is_none() {
+        assert_eq!(pending_from(&json!({"upgrades": {"77190ad9": {"name": "NU7", "activationheight": 3543405, "status": "active"}}})), None);
+        assert_eq!(pending_from(&json!({})), None);
     }
 }
