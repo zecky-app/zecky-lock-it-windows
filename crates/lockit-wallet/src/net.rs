@@ -128,6 +128,15 @@ pub(crate) async fn tip(client: &mut CompactTxStreamerClient<Channel>) -> Result
     u32::try_from(block.height).map_err(|_| Error::Server("an impossible block height".into()))
 }
 
+/// The server's consensus branch at its tip, from GetLightdInfo: `None`
+/// when the server does not say (then nothing changes).
+pub(crate) async fn branch_at_tip(client: &mut CompactTxStreamerClient<Channel>) -> Option<(u32, u32)> {
+    let info = client.get_lightd_info(zcash_client_backend::proto::service::Empty {}).await.ok()?.into_inner();
+    let branch = crate::upgrade::parse_branch(&info.consensus_branch_id)?;
+    let tip = u32::try_from(info.block_height).ok().filter(|h| *h > 0)?;
+    Some((branch, tip))
+}
+
 /// Whether the server still has the block at `height`: `Some(false)` when it
 /// answers "not found" (a pruned node), `None` when it cannot be told.
 pub(crate) async fn has_block(server: &Server, height: u32) -> Option<bool> {

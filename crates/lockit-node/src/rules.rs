@@ -598,6 +598,9 @@ mod send_rule_tests {
 
 /// The words, the same as on Lock it Mac (Windows: "this PC").
 pub mod words {
+    /// Sending while the network is on NU8 and this engine is not yet.
+    pub const NU8_SENDING_PAUSED: &str = "The Zcash network has upgraded (NU8). Sending waits for a Zecky update. Your Zcash is safe and receiving keeps working. Nothing was sent.";
+
     fn grouped(n: u32) -> String {
         let digits = n.to_string();
         let mut out = String::new();
@@ -1094,5 +1097,13 @@ mod tests {
         assert!(words::break_question().contains("sending stays over Tor"));
         assert!(!words::break_question().contains("through Tor"), "reading is not over Tor on Windows");
         assert_eq!(words::ON_BREAK, "Using a public server until your node update");
+    }
+
+    #[test]
+    fn the_nu8_pause_says_what_happens_and_that_nothing_was_sent() {
+        let text = words::NU8_SENDING_PAUSED;
+        assert!(text.starts_with("The Zcash network has upgraded (NU8)."));
+        assert!(text.contains("Your Zcash is safe and receiving keeps working."));
+        assert!(text.ends_with("Nothing was sent."));
     }
 }

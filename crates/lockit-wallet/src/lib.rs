@@ -25,6 +25,7 @@ mod net;
 mod phrase;
 mod rng_compat;
 pub mod sealit;
+pub mod upgrade;
 mod wallet;
 
 pub use amount::parse_zec;

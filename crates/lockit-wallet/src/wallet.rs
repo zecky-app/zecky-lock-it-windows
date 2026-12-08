@@ -590,6 +590,12 @@ impl Wallet {
     /// Downloads and scans everything new. Returns when the wallet is up to date.
     pub async fn sync(&self, server: &Server) -> Result<()> {
         let mut client = server.connect().await?;
+        // The NU8 safety net: NU8 ahead keeps syncing and pauses sending;
+        // any other branch mismatch stops here. A server that does not say
+        // changes nothing.
+        if let Some((branch, tip)) = net::branch_at_tip(&mut client).await {
+            crate::upgrade::apply(&crate::upgrade::judge(branch, tip)).map_err(Error::Server)?;
+        }
         let cache = MemoryCache::default();
         let mut db = self.db()?;
         zcash_client_backend::sync::run(&mut client, &MainNetwork, &cache, &mut db, 1_000)

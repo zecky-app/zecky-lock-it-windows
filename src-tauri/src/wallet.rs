@@ -957,6 +957,15 @@ fn pace(app: &AppHandle, slot: &WalletSlot, balance: &Balance) -> Pace {
     }
 }
 
+/// The NU8 safety net: while the network is on NU8 and this engine is not,
+/// nothing is prepared, signed or sent (in memory only; clears by itself).
+pub(crate) fn nu8_pause() -> CommandResult<()> {
+    if lockit_wallet::upgrade::upgrade_ahead() {
+        return Err(problem(lockit_node::rules::words::NU8_SENDING_PAUSED));
+    }
+    Ok(())
+}
+
 /// A signed payment that never got through and has since expired is
 /// dropped: it was never paid. Says so once; a payment that is still valid
 /// keeps waiting for "Send again".
@@ -982,6 +991,7 @@ pub async fn wallet_prepare(
     max: Option<bool>,
     fee_included: Option<bool>,
 ) -> CommandResult<Prepared> {
+    nu8_pause()?;
     check_waiting_payment(&app, &slot)?;
     let max = max.unwrap_or(false);
     let fee_included = fee_included.unwrap_or(false) && !max;
@@ -1107,6 +1117,7 @@ pub async fn wallet_prepare_batch(
     slot: State<'_, WalletSlot>,
     rows: Vec<lockit_wallet::batch::BatchRow>,
 ) -> CommandResult<PreparedBatch> {
+    nu8_pause()?;
     check_waiting_payment(&app, &slot)?;
     let (contacts, only_saved) = saved_contacts(&app);
     let payments = lockit_wallet::batch::request_from_rows(&rows, &|t| address_named(&contacts, t), &|t| lockit_wallet::is_valid_address(t))
@@ -1346,6 +1357,7 @@ pub(crate) fn step(app: &AppHandle, text: &str) {
 /// the network. The lock closes again once the payment is out.
 #[tauri::command]
 pub async fn wallet_send(app: AppHandle, slot: State<'_, WalletSlot>, over_tor: bool) -> CommandResult<Sent> {
+    nu8_pause()?;
     let phrase = slot.opened.lock().map_err(|_| problem("the app is in an unknown state"))?.clone()
         .ok_or_else(|| problem("the lock closed; open it again to send"))?;
     let payment = slot.prepared.lock().map_err(|_| problem("the app is in an unknown state"))?.take()
@@ -1403,6 +1415,7 @@ pub(crate) fn worked_out_too_long_ago(app: &AppHandle, payment: &PreparedPayment
 /// Hands a signed payment that did not get through to the network again.
 #[tauri::command]
 pub async fn wallet_send_again(app: AppHandle, slot: State<'_, WalletSlot>, over_tor: bool) -> CommandResult<Sent> {
+    nu8_pause()?;
     let signed = slot.unsent.lock().map_err(|_| problem("the app is in an unknown state"))?.take()
         .ok_or_else(|| problem("there is no payment waiting"))?;
     if signed.expired_at(network_heard(&app)) {
@@ -1415,6 +1428,7 @@ pub async fn wallet_send_again(app: AppHandle, slot: State<'_, WalletSlot>, over
 /// "lock_in" (transparent Zcash into the lock). Nothing leaves the wallet.
 #[tauri::command]
 pub async fn wallet_plan_move(app: AppHandle, slot: State<'_, WalletSlot>, kind: String) -> CommandResult<Prepared> {
+    nu8_pause()?;
     check_waiting_payment(&app, &slot)?;
     let wallet = wallet(&app)?;
     ready_to_send(&app, &slot, &wallet)?;
@@ -1435,6 +1449,7 @@ pub async fn wallet_plan_move(app: AppHandle, slot: State<'_, WalletSlot>, kind:
 /// Mac), but the keys are still asked, because it is signed with the words.
 #[tauri::command]
 pub async fn wallet_do_move(app: AppHandle, window: WebviewWindow, slot: State<'_, WalletSlot>, typed: Typed) -> CommandResult<Sent> {
+    nu8_pause()?;
     let over_tor = load_settings(&app).tor;
     let payment = slot.prepared.lock().map_err(|_| problem("the app is in an unknown state"))?.take()
         .ok_or_else(|| problem("work out the move again"))?;
