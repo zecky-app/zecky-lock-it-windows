@@ -33,11 +33,11 @@ async def main():
     server = subprocess.Popen([sys.executable, "-m", "http.server", "8788"], cwd=root, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(1)
     base = "http://localhost:8788"
-    LINE = "Node update follows. Zakura's next version is expected before 10 Dec; Lock it will update your node when it's out."
-    Q = "Your node takes a short break around 10 Dec until its update arrives. Lock it can read from a public server in the meantime; sending stays over Tor."
+    LINE = "Node update follows. Zakura's next version is expected before 15 Dec; Lock it will update your node when it's out."
+    Q = "Your node takes a short break around 15 Dec until its update arrives. Lock it can read from a public server in the meantime; sending stays over Tor."
     PAUSED = "Go Max is paused: this node version has reached its last block. Lock it will update your node when the new version is out. Your wallet stays viewable, and sending stays over Tor."
     def support(phase, allowed, on=True):
-        return {"state": {"state": "fine"}, "text": LINE, "ask": False, "choice": None, "date": None, "break_phase": phase,
+        return {"state": {"state": "fine"}, "text": None if phase == "before" else LINE, "ask": False, "choice": None, "date": None, "break_phase": phase,
                 "break_allowed": allowed, "go_max_on": on, "break_question": Q, "paused_text": PAUSED}
     def gomax(phase, allowed, on=True, state="on_node"):
         return {"state": "off" if phase == "switch" else "on", "installed": True, "problem": None, "stopped_while_starting": False,
@@ -46,11 +46,12 @@ async def main():
         async with async_playwright() as p:
             b = await p.chromium.launch(channel="chrome", args=["--no-sandbox"])
 
-            # Before: the calm line on the Go Max page, nothing on the home screen.
+            # Before the stop window: no line (decided 27 Nov; the app sends no
+            # text then, see go_max.rs support_now).
             pg = await page_with(b, base, {"goMax": gomax("before", None)})
             check("before: no question at home", not await pg.is_visible("#break-ask"))
             await pg.click("#go-max-coin"); await pg.wait_for_timeout(400)
-            check("before: the calm line", (await pg.text_content("#gm-support")) == LINE, await pg.text_content("#gm-support"))
+            check("before: no line", not await pg.is_visible("#gm-support"))
             check("before: no choice", not await pg.is_visible("#gm-choice"))
             check("no page errors (before)", not pg.errors, pg.errors); await pg.close()
 
@@ -63,6 +64,7 @@ async def main():
             # The question on the Go Max page.
             pg = await page_with(b, base, {"goMax": gomax("ask", None)})
             await pg.click("#go-max-coin"); await pg.wait_for_timeout(400)
+            check("page: the line comes with the stop window", (await pg.text_content("#gm-support")) == LINE)
             check("page: question with Allow / Not now", (await pg.text_content("#gm-choice-text")) == Q
                   and (await pg.text_content("#gm-use-server")) == "Allow" and await pg.is_visible("#gm-wait"))
             await pg.click("#gm-wait"); await pg.wait_for_timeout(300)

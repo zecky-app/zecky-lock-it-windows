@@ -246,6 +246,10 @@ pub(crate) fn support_now(app: &AppHandle, wallet_network: u32) -> SupportView {
     let text = words::support_notice(state, &words::date_text(stop_at));
     let date: Option<String> = None;
     let (break_phase, break_allowed) = break_now(app, wallet_network);
+    // Decided 27 Nov, kept 8 Dec: no remark before the stop window. From
+    // 48 hours before the stop ("Node update follows ...") it shows with the
+    // question; after the stop the plain stop text stays.
+    let text = if break_phase == support::Break::Before && state != support::State::Ended { None } else { text };
     let go_max_on = crate::machine::enabled(app) || file.was_on_node;
     SupportView {
         state,

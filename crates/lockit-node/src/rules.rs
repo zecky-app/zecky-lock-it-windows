@@ -13,19 +13,19 @@
 /// then; the Go Max page says up to which block. At the stop it asks: a
 /// public server, or wait. Never by itself.
 pub mod support {
-    /// `MAINNET_EOS_HEIGHT` of Zakura 1.9.0: about Dec 10, 2026 (1.8.5 to
+    /// `MAINNET_EOS_HEIGHT` of Zakura 1.9.1: about Dec 15, 2026 (1.9.0 to
     /// 1.8.9 stopped at 3,643,309, about Dec 5).
-    pub const STOP_HEIGHT: u32 = 3_660_343;
-    /// The bundled zakurad.exe (Zakura 1.9.0, `--features sprout`), whose
+    pub const STOP_HEIGHT: u32 = 3_678_627;
+    /// The bundled zakurad.exe (Zakura 1.9.1, `--features sprout`), whose
     /// stop is [`STOP_HEIGHT`]: the two change together.
-    pub const ZAKURAD_SHA256: &str = "19f7488e3a54a735941c1afa67fbd0bf4545fc9eac6002131914a033f4274d87";
+    pub const ZAKURAD_SHA256: &str = "48f7e81f10baaba26f735a06a0f6804b39d3fc7a52f58e7ea4d9c2be2be887b3";
     /// The stop's day, for the texts.
-    pub const STOP_DAY: &str = "10 Dec";
+    pub const STOP_DAY: &str = "15 Dec";
     /// The short break: Lock it asks once, 48 hours of blocks before the
-    /// stop (for 1.9.0: from block 3,653,431) ...
+    /// stop (for 1.9.1: from block 3,671,715) ...
     pub const ASK_BEFORE: u32 = 6_912;
     /// ... and, if allowed, reads from a public server from about an hour
-    /// before it (for 1.9.0: from block 3,660,199).
+    /// before it (for 1.9.1: from block 3,678,483).
     pub const SWITCH_BEFORE: u32 = 144;
 
     /// Where the short break around the stop stands.
@@ -936,23 +936,22 @@ mod tests {
 
     #[test]
     fn the_stop_block_is_zakuras() {
-        assert_eq!(STOP_HEIGHT, 3_660_343);
+        assert_eq!(STOP_HEIGHT, 3_678_627);
         assert_eq!(support::ZAKURAD_SHA256.len(), 64);
-        assert!(support::ZAKURAD_SHA256.starts_with("19f7488e"));
+        assert!(support::ZAKURAD_SHA256.starts_with("48f7e81f"));
         // Before the stop: the owner's calm line (from the beta 9 bug fix).
         assert_eq!(words::support_notice(support::State::Fine, "Dec 10"), Some(words::update_follows()));
         assert_eq!(words::support_notice(support::State::Soon { at: NOW }, "Dec 10"), Some(words::update_follows()));
         assert_eq!(words::support_notice(support::State::Ended, "Dec 10"), Some(words::ended()));
-        assert!(words::ended().contains("block 3,660,343"));
+        assert!(words::ended().contains("block 3,678,627"));
         assert_eq!(
             words::follows_until("Dec 10"),
-            "This node version follows the chain up to block 3,660,343, about Dec 10. The next version comes with a Lock it update before then: nothing to do now. Your Zcash is not affected."
+            "This node version follows the chain up to block 3,678,627, about Dec 10. The next version comes with a Lock it update before then: nothing to do now. Your Zcash is not affected."
         );
-        // About Dec 10: from a height on 29 Nov 2026, 09:00 UTC (3,622,000)
-        // and from the clock alone.
-        let nov29 = 1_795_942_800;
-        assert_eq!(words::date_text(support::stop_at(3_622_000, None, nov29, STOP_HEIGHT)), "Dec 10");
-        assert_eq!(words::date_text(support::stop_at(0, None, nov29, STOP_HEIGHT)), "Dec 9");
+        // About Dec 15: from Zakura 1.9.1's release height (3,652,810, about
+        // 7 Dec 2026, 17:00 UTC), as its own projection says.
+        let dec7 = 1_796_662_800;
+        assert_eq!(words::date_text(support::stop_at(3_652_810, None, dec7, STOP_HEIGHT)), "Dec 15");
         assert!(words::ended().ends_with("Get the new version at zecky.app/windows.html."));
     }
 
@@ -1057,16 +1056,19 @@ mod tests {
     #[test]
     fn break_phases_at_the_owners_blocks() {
         use support::{break_phase, Break};
-        assert_eq!(STOP_HEIGHT - support::ASK_BEFORE, 3_653_431);
-        assert_eq!(STOP_HEIGHT - support::SWITCH_BEFORE, 3_660_199);
+        assert_eq!(STOP_HEIGHT - support::ASK_BEFORE, 3_671_715);
+        assert_eq!(STOP_HEIGHT - support::SWITCH_BEFORE, 3_678_483);
         assert_eq!(break_phase(0, STOP_HEIGHT), Break::Before, "nothing heard yet: nothing");
-        assert_eq!(break_phase(3_653_430, STOP_HEIGHT), Break::Before);
-        assert_eq!(break_phase(3_653_431, STOP_HEIGHT), Break::Ask);
-        assert_eq!(break_phase(3_660_198, STOP_HEIGHT), Break::Ask);
-        assert_eq!(break_phase(3_660_199, STOP_HEIGHT), Break::Switch);
+        assert_eq!(break_phase(3_671_714, STOP_HEIGHT), Break::Before);
+        // The 1.9.0 window is over: no question and no break after this update.
+        assert_eq!(break_phase(3_655_000, STOP_HEIGHT), Break::Before);
+        assert_eq!(break_phase(3_660_343, STOP_HEIGHT), Break::Before);
+        assert_eq!(break_phase(3_671_715, STOP_HEIGHT), Break::Ask);
+        assert_eq!(break_phase(3_678_482, STOP_HEIGHT), Break::Ask);
+        assert_eq!(break_phase(3_678_483, STOP_HEIGHT), Break::Switch);
         assert_eq!(break_phase(STOP_HEIGHT + 500, STOP_HEIGHT), Break::Switch, "already past");
         // The next Zakura moves the stop on: back to nothing (and the node).
-        assert_eq!(break_phase(3_660_400, STOP_HEIGHT + 100_000), Break::Before);
+        assert_eq!(break_phase(3_678_700, STOP_HEIGHT + 100_000), Break::Before);
     }
 
     /// A PC that slept past the switch: the remembered height moved on by
@@ -1074,11 +1076,11 @@ mod tests {
     #[test]
     fn a_pc_waking_past_the_switch_counts_the_clock() {
         use support::{break_phase, projected, Break};
-        let now = 1_796_830_000; // 9 Dec 2026, about block 3,661,400
+        let now = 1_797_280_000; // 14 Dec 2026, about block 3,679,400
         let seen = now - 10 * 3_600;
-        let remembered = 3_660_000;
-        let p = projected(3_660_000, remembered, Some(seen), now);
-        assert_eq!(p, 3_660_000 + 1_440);
+        let remembered = 3_678_000;
+        let p = projected(3_678_000, remembered, Some(seen), now);
+        assert_eq!(p, 3_678_000 + 1_440);
         assert_eq!(break_phase(p, STOP_HEIGHT), Break::Switch);
         assert_eq!(projected(3_655_000, 0, None, now), 3_655_000, "nothing remembered: the live height");
         // A remembered height is never moved past what the clock allows.
@@ -1087,8 +1089,8 @@ mod tests {
 
     #[test]
     fn break_texts_are_the_owners() {
-        assert_eq!(words::update_follows(), "Node update follows. Zakura's next version is expected before 10 Dec; Lock it will update your node when it's out.");
-        assert!(words::break_question().starts_with("Your node takes a short break around 10 Dec until its update arrives."));
+        assert_eq!(words::update_follows(), "Node update follows. Zakura's next version is expected before 15 Dec; Lock it will update your node when it's out.");
+        assert!(words::break_question().starts_with("Your node takes a short break around 15 Dec until its update arrives."));
         assert!(words::break_question().contains("sending stays over Tor"));
         assert!(!words::break_question().contains("through Tor"), "reading is not over Tor on Windows");
         assert_eq!(words::ON_BREAK, "Using a public server until your node update");
