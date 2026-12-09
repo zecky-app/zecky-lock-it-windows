@@ -67,6 +67,76 @@ pub fn is_private_host(host: &str) -> bool {
     }
 }
 
+/// Whether `host` is an onion service (`….onion`).
+pub fn is_onion(host: &str) -> bool {
+    host.to_ascii_lowercase().ends_with(".onion")
+}
+
+/// The local Arti gateway (SOCKS5 on 127.0.0.1) for reading from an onion
+/// server; 0 while it is not running. Set by the app.
+static ONION_GATEWAY: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(0);
+
+/// Tells this crate where the onion gateway listens (0: not running).
+pub fn set_onion_gateway(port: u16) {
+    ONION_GATEWAY.store(port, std::sync::atomic::Ordering::SeqCst);
+}
+
+fn onion_gateway() -> u16 {
+    ONION_GATEWAY.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// Opens a TCP stream to `host:port` through the SOCKS5 gateway on
+/// 127.0.0.1:`gateway` (no authentication; the name is resolved by Tor).
+pub(crate) async fn socks5_connect(gateway: u16, host: &str, port: u16) -> std::io::Result<tokio::net::TcpStream> {
+    use std::io::{Error as IoError, ErrorKind};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let fail = |what: &str| IoError::new(ErrorKind::Other, format!("the onion gateway {what}"));
+    if host.is_empty() || host.len() > 255 {
+        return Err(IoError::new(ErrorKind::InvalidInput, "server name too long"));
+    }
+    let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", gateway)).await?;
+    stream.write_all(&[5, 1, 0]).await?;
+    let mut reply = [0u8; 2];
+    stream.read_exact(&mut reply).await?;
+    if reply != [5, 0] {
+        return Err(fail("refused the greeting"));
+    }
+    let mut request = vec![5, 1, 0, 3, host.len() as u8];
+    request.extend_from_slice(host.as_bytes());
+    request.extend_from_slice(&port.to_be_bytes());
+    stream.write_all(&request).await?;
+    let mut head = [0u8; 4];
+    stream.read_exact(&mut head).await?;
+    if head[0] != 5 {
+        return Err(fail("answered in an unknown way"));
+    }
+    if head[1] != 0 {
+        let why = match head[1] {
+            1 => "general failure",
+            3 => "network unreachable",
+            4 => "onion service unreachable",
+            5 => "connection refused",
+            6 => "timed out",
+            _ => "could not connect",
+        };
+        return Err(fail(&format!("could not reach the onion server ({why})")));
+    }
+    // Skip the bound address in the reply.
+    let skip = match head[3] {
+        1 => 4 + 2,
+        4 => 16 + 2,
+        3 => {
+            let mut len = [0u8; 1];
+            stream.read_exact(&mut len).await?;
+            usize::from(len[0]) + 2
+        }
+        _ => return Err(fail("answered with an unknown address type")),
+    };
+    let mut rest = vec![0u8; skip];
+    stream.read_exact(&mut rest).await?;
+    Ok(stream)
+}
+
 impl Server {
     /// The default public server.
     pub fn default_public() -> Self {
@@ -77,8 +147,15 @@ impl Server {
         match self {
             Self::OwnNode { .. } => false,
             Self::Public { .. } => true,
-            Self::Custom { host, .. } => !is_private_host(host),
+            // An onion server is reached through Tor, which already
+            // encrypts and authenticates it by its address: plain gRPC.
+            Self::Custom { host, .. } => !is_private_host(host) && !is_onion(host),
         }
+    }
+
+    /// Whether this server is an onion service.
+    pub fn is_onion(&self) -> bool {
+        matches!(self, Self::Custom { host, .. } if is_onion(host))
     }
 
     fn uri(&self) -> String {
@@ -101,7 +178,12 @@ impl Server {
         }
     }
 
-    /// Opens a direct connection (no Tor), for reading.
+    fn filter_onion(self) -> Option<Self> {
+        self.is_onion().then_some(self)
+    }
+
+    /// Opens a connection for reading: directly, or for an onion server
+    /// through the local Arti gateway.
     pub async fn connect(&self) -> Result<CompactTxStreamerClient<Channel>> {
         let uri: Uri = self.uri().parse().map_err(|e| Error::Server(format!("{e}")))?;
         let mut endpoint = Endpoint::from(uri)
@@ -113,9 +195,38 @@ impl Server {
                 .tls_config(ClientTlsConfig::new().with_webpki_roots())
                 .map_err(|e| Error::Server(e.to_string()))?;
         }
-        let channel = endpoint.connect().await.map_err(|e| Error::Server(format!("{}: {e}", self.label())))?;
+        let channel = if let Some(Self::Custom { host, port }) = self.clone().filter_onion() {
+            // Through the local Arti gateway (SOCKS5), never directly.
+            let gateway = onion_gateway();
+            if gateway == 0 {
+                return Err(Error::Server(format!("{}: the onion gateway is not running", self.label())));
+            }
+            let connector = tower::service_fn(move |_: Uri| {
+                let host = host.clone();
+                async move { socks5_connect(gateway, &host, port).await.map(hyper_util::rt::TokioIo::new) }
+            });
+            endpoint
+                .connect_timeout(Duration::from_secs(120))
+                .connect_with_connector(connector)
+                .await
+                .map_err(|e| Error::Server(format!("{}: {}", self.label(), error_chain(&e))))?
+        } else {
+            endpoint.connect().await.map_err(|e| Error::Server(format!("{}: {e}", self.label())))?
+        };
         Ok(CompactTxStreamerClient::new(channel).max_decoding_message_size(64 * 1024 * 1024))
     }
+}
+
+/// An error with its causes, so "transport error" says why.
+fn error_chain(error: &dyn std::error::Error) -> String {
+    let mut text = error.to_string();
+    let mut source = error.source();
+    while let Some(cause) = source {
+        text.push_str(": ");
+        text.push_str(&cause.to_string());
+        source = cause.source();
+    }
+    text
 }
 
 /// The newest block height the server knows.
@@ -342,5 +453,74 @@ mod tests {
         }
         assert_eq!(Server::Custom { host: "192.168.1.20".into(), port: 9067 }.uri(), "http://192.168.1.20:9067");
         assert_eq!(Server::Custom { host: "lwd.example.com".into(), port: 443 }.uri(), "https://lwd.example.com:443");
+        let onion = Server::Custom { host: "cakezecgh6enylxz3yya52pu4rq3bojy7zfhvnegqkq4qbbpzderjiqd.onion".into(), port: 9067 };
+        assert!(onion.is_onion());
+        assert_eq!(onion.uri(), "http://cakezecgh6enylxz3yya52pu4rq3bojy7zfhvnegqkq4qbbpzderjiqd.onion:9067");
+        assert!(!Server::Custom { host: "lwd.example.com".into(), port: 443 }.is_onion());
+        assert!(!Server::default_public().is_onion());
+    }
+
+    fn block_on<F: std::future::Future>(f: F) -> F::Output {
+        tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(f)
+    }
+
+    /// A one-shot SOCKS5 server that checks the request and answers `code`.
+    async fn fake_gateway(code: u8) -> (u16, tokio::task::JoinHandle<(String, u16)>) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let task = tokio::spawn(async move {
+            let (mut s, _) = listener.accept().await.unwrap();
+            let mut greet = [0u8; 3];
+            s.read_exact(&mut greet).await.unwrap();
+            assert_eq!(greet, [5, 1, 0]);
+            s.write_all(&[5, 0]).await.unwrap();
+            let mut head = [0u8; 5];
+            s.read_exact(&mut head).await.unwrap();
+            assert_eq!(&head[..4], &[5, 1, 0, 3], "CONNECT by name, resolved by Tor");
+            let mut name = vec![0u8; usize::from(head[4])];
+            s.read_exact(&mut name).await.unwrap();
+            let mut port = [0u8; 2];
+            s.read_exact(&mut port).await.unwrap();
+            s.write_all(&[5, code, 0, 1, 0, 0, 0, 0, 0, 0]).await.unwrap();
+            if code == 0 {
+                s.write_all(b"hello").await.unwrap();
+            }
+            (String::from_utf8(name).unwrap(), u16::from_be_bytes(port))
+        });
+        (port, task)
+    }
+
+    #[test]
+    fn socks5_asks_the_gateway_for_the_onion_by_name() {
+        block_on(async {
+            use tokio::io::AsyncReadExt;
+            let (gateway, task) = fake_gateway(0).await;
+            let mut stream = socks5_connect(gateway, "abc.onion", 9067).await.unwrap();
+            let mut hello = [0u8; 5];
+            stream.read_exact(&mut hello).await.unwrap();
+            assert_eq!(&hello, b"hello", "the stream carries on after the handshake");
+            assert_eq!(task.await.unwrap(), ("abc.onion".to_owned(), 9067));
+        });
+    }
+
+    #[test]
+    fn a_refused_onion_says_why() {
+        block_on(async {
+            let (gateway, task) = fake_gateway(4).await;
+            let error = socks5_connect(gateway, "abc.onion", 9067).await.unwrap_err();
+            assert!(error.to_string().contains("onion service unreachable"), "{error}");
+            task.await.unwrap();
+        });
+    }
+
+    #[test]
+    fn without_the_gateway_an_onion_is_never_reached_directly() {
+        block_on(async {
+            set_onion_gateway(0);
+            let onion = Server::Custom { host: "abc.onion".into(), port: 9067 };
+            let error = onion.connect().await.err().expect("no direct connection");
+            assert!(error.to_string().contains("the onion gateway is not running"), "{error}");
+        });
     }
 }

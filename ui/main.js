@@ -3082,7 +3082,8 @@ $("server-use").addEventListener("click", async () => {
     host = m[1];
     port = m[2] ? Number(m[2]) : 443;
   }
-  say($("server-note"), "Checking that it answers…", true);
+  const onion = /\.onion$/i.test(host || "");
+  say($("server-note"), onion ? "Starting Tor and checking that the onion server answers. This can take a minute or two…" : "Checking that it answers…", true);
   $("server-use").disabled = true;
   try {
     const note = await invoke("settings_set_server", { host, port });

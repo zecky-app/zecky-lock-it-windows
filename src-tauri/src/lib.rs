@@ -20,6 +20,7 @@
 mod firstrun;
 mod go_max;
 mod machine;
+mod onion_gateway;
 mod rules;
 mod sealit;
 mod updates;
@@ -314,6 +315,7 @@ pub fn run() {
         .manage(go_max::GoMaxSlot::default())
         .manage(machine::PowerSlot::default())
         .manage(wallet::WalletSlot::default())
+        .manage(onion_gateway::OnionGateway::default())
         .manage(sealit::SealSlot::default())
         .setup(|app| {
             // The lock on the window and in the taskbar, set explicitly so

@@ -310,6 +310,14 @@ fn public_for_break(app: &AppHandle) -> Server {
 fn choose_server(app: &AppHandle, wallet: &Wallet) -> (Server, Option<String>) {
     use lockit_node::rules::{reading, words};
     let chosen = chosen_server(app);
+    // An onion server chosen by the owner is read through Lock it's own Tor
+    // gateway, and Go Max does not replace it.
+    let gateway = app.state::<crate::onion_gateway::OnionGateway>();
+    if chosen.is_onion() {
+        let note = gateway.ensure(app).err();
+        return (chosen, note);
+    }
+    gateway.stop();
     // "Your own node (Go Max)" chosen by hand: while the node can't serve
     // the wallet, Lock it reads from the default public server and says so.
     let fallback = if matches!(chosen, Server::OwnNode { .. }) { Server::default_public() } else { chosen.clone() };
@@ -1658,8 +1666,25 @@ pub async fn settings_set_server(app: AppHandle, slot: State<'_, WalletSlot>, ho
     let server = server_for(&choice);
     let new_label = server.label();
     let old_label = chosen_server(&app).label();
+    // An onion server: start Lock it's Tor gateway first, and give Tor time
+    // to find the service.
+    let patience = if server.is_onion() {
+        let gateway_app = app.clone();
+        let started = tauri::async_runtime::spawn_blocking(move || {
+            gateway_app.state::<crate::onion_gateway::OnionGateway>().ensure(&gateway_app)
+        })
+        .await
+        .map_err(|e| problem(e.to_string()))?;
+        if let Err(why) = started {
+            nudge(&slot);
+            return Err(problem(format!("{} ({why})", lockit_node::rules::words::could_not_connect(&new_label, &old_label))));
+        }
+        Duration::from_secs(150)
+    } else {
+        Duration::from_secs(20)
+    };
     let answered = tauri::async_runtime::spawn_blocking(move || {
-        runtime().block_on(async { tokio::time::timeout(Duration::from_secs(20), Wallet::chain_tip(&server)).await })
+        runtime().block_on(async { tokio::time::timeout(patience, Wallet::chain_tip(&server)).await })
     })
     .await
     .map_err(|e| problem(e.to_string()))?;
@@ -1667,9 +1692,18 @@ pub async fn settings_set_server(app: AppHandle, slot: State<'_, WalletSlot>, ho
     // the sync carries on with it (nothing was stopped).
     let tip = match answered {
         Ok(Ok(tip)) => tip,
-        _ => {
+        other => {
+            // Say why for an onion server: Tor's answer is the useful part.
+            let why = match other {
+                Ok(Err(e)) if new_label.contains(".onion") => format!(" ({e})"),
+                Err(_) if new_label.contains(".onion") => " (no answer over Tor within 150 seconds)".to_owned(),
+                _ => String::new(),
+            };
+            if !chosen_server(&app).is_onion() {
+                app.state::<crate::onion_gateway::OnionGateway>().stop();
+            }
             nudge(&slot);
-            return Err(problem(lockit_node::rules::words::could_not_connect(&new_label, &old_label)));
+            return Err(problem(format!("{}{why}", lockit_node::rules::words::could_not_connect(&new_label, &old_label))));
         }
     };
     let mut settings = load_settings(&app);

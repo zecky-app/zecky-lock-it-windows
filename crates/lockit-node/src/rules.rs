@@ -16,6 +16,9 @@ pub mod support {
     /// `MAINNET_EOS_HEIGHT` of Zakura 1.9.1: about Dec 15, 2026 (1.9.0 to
     /// 1.8.9 stopped at 3,643,309, about Dec 5).
     pub const STOP_HEIGHT: u32 = 3_678_627;
+    /// SHA-256 of `node\arti.exe`: Arti 2.8.0 (crates.io, --locked,
+    /// onion services), the gateway for reading from an onion server.
+    pub const ARTI_SHA256: &str = "430dd9544562706576413194e859a362bfbcc76b75bf8e013ca4072729e971a8";
     /// The bundled zakurad.exe (Zakura 1.9.1, `--features sprout`), whose
     /// stop is [`STOP_HEIGHT`]: the two change together.
     pub const ZAKURAD_SHA256: &str = "48f7e81f10baaba26f735a06a0f6804b39d3fc7a52f58e7ea4d9c2be2be887b3";
