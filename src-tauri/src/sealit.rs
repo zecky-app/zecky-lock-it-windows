@@ -129,7 +129,7 @@ pub struct Unsigned {
 /// and starts the proofs here while the phone signs.
 #[tauri::command]
 pub async fn sealit_start(app: AppHandle, slot: State<'_, WalletSlot>, seal: State<'_, SealSlot>) -> CommandResult<Unsigned> {
-    w::nu8_pause()?;
+    w::nu8_pause(&app)?;
     let payment = w::take_prepared(&slot)?;
     let wallet = w::wallet(&app)?;
     // Signing on the phone starts here: the same rules as signing on the PC.
@@ -166,7 +166,7 @@ pub async fn sealit_start(app: AppHandle, slot: State<'_, WalletSlot>, seal: Sta
 /// handed to the network.
 #[tauri::command]
 pub async fn sealit_finish(app: AppHandle, slot: State<'_, WalletSlot>, seal: State<'_, SealSlot>, over_tor: bool) -> CommandResult<Sent> {
-    w::nu8_pause()?;
+    w::nu8_pause(&app)?;
     let message = scanned(&seal)?;
     let cupcake_full = seal.cupcake_full.lock().map_err(|_| problem("the app is in an unknown state"))?.take();
     let proven = match cupcake_full {

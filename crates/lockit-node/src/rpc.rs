@@ -118,6 +118,16 @@ pub fn pending_from(info: &Value) -> Option<(String, u64)> {
         .min_by_key(|(_, height)| *height)
 }
 
+/// NU8's height in a getblockchaininfo answer, pending or active.
+pub fn nu8_from(info: &Value) -> Option<u64> {
+    info.get("upgrades")?
+        .as_object()?
+        .values()
+        .find(|u| u.get("name").and_then(Value::as_str).is_some_and(|n| n.trim().eq_ignore_ascii_case("nu8")))?
+        .get("activationheight")?
+        .as_u64()
+}
+
 impl NodeRpc {
     /// A client for the node at `address`, using the cookie at `cookie`.
     pub fn new(address: SocketAddr, cookie: impl Into<PathBuf>) -> Self {
@@ -136,6 +146,11 @@ impl NodeRpc {
     /// "upgrades" (status "pending", lowest height), as (name, height).
     pub fn pending_upgrade(&self) -> Result<Option<(String, u64)>> {
         Ok(pending_from(&self.call("getblockchaininfo", json!([]))?))
+    }
+
+    /// NU8's height as this node knows it (pending or active).
+    pub fn nu8_height(&self) -> Result<Option<u64>> {
+        Ok(nu8_from(&self.call("getblockchaininfo", json!([]))?))
     }
 
     /// Reads the status.
@@ -206,6 +221,13 @@ mod pending_tests {
             "ffffffff": {"name": "NU9", "activationheight": 3900000, "status": "pending"}
         }});
         assert_eq!(pending_from(&info), Some(("NU8".into(), 3_760_000)));
+    }
+
+    #[test]
+    fn nu8_is_found_pending_or_active() {
+        let active = json!({"upgrades": {"42e13092": {"name": "NU8", "activationheight": 4726000, "status": "active"}}});
+        assert_eq!(super::nu8_from(&active), Some(4_726_000));
+        assert_eq!(super::nu8_from(&json!({"upgrades": {"77190ad9": {"name": "NU7", "activationheight": 3543405, "status": "active"}}})), None);
     }
 
     #[test]

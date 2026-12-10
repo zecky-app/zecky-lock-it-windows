@@ -610,7 +610,11 @@ pub mod words {
     }
 
     /// Sending while the network is on NU8 and this engine is not yet.
-    pub const NU8_SENDING_PAUSED: &str = "The Zcash network has upgraded (NU8). Sending waits for a Zecky update. Your Zcash is safe and receiving keeps working. Nothing was sent.";
+    /// Same words as Lock it Mac; the block when Go Max's Zakura knows it.
+    pub fn nu8_sending_paused(height: Option<u32>) -> String {
+        let at = height.map(|h| format!(" at block {}", grouped(h))).unwrap_or_default();
+        format!("The Zcash network upgrades to NU8{at}. Sending waits for a Zecky update. Your Zcash is safe and receiving keeps working. Nothing was sent.")
+    }
 
     fn grouped(n: u32) -> String {
         let digits = n.to_string();
@@ -1112,8 +1116,12 @@ mod tests {
 
     #[test]
     fn the_nu8_pause_says_what_happens_and_that_nothing_was_sent() {
-        let text = words::NU8_SENDING_PAUSED;
-        assert!(text.starts_with("The Zcash network has upgraded (NU8)."));
+        assert_eq!(
+            words::nu8_sending_paused(None),
+            "The Zcash network upgrades to NU8. Sending waits for a Zecky update. Your Zcash is safe and receiving keeps working. Nothing was sent."
+        );
+        assert!(words::nu8_sending_paused(Some(3_760_000)).starts_with("The Zcash network upgrades to NU8 at block 3,760,000. "));
+        let text = words::nu8_sending_paused(None);
         assert!(text.contains("Your Zcash is safe and receiving keeps working."));
         assert!(text.ends_with("Nothing was sent."));
     }

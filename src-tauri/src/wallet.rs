@@ -967,9 +967,10 @@ fn pace(app: &AppHandle, slot: &WalletSlot, balance: &Balance) -> Pace {
 
 /// The NU8 safety net: while the network is on NU8 and this engine is not,
 /// nothing is prepared, signed or sent (in memory only; clears by itself).
-pub(crate) fn nu8_pause() -> CommandResult<()> {
+pub(crate) fn nu8_pause(app: &AppHandle) -> CommandResult<()> {
     if lockit_wallet::upgrade::upgrade_ahead() {
-        return Err(problem(lockit_node::rules::words::NU8_SENDING_PAUSED));
+        let height = app.state::<GoMaxSlot>().nu8_height();
+        return Err(problem(lockit_node::rules::words::nu8_sending_paused(height)));
     }
     Ok(())
 }
@@ -1027,7 +1028,7 @@ pub async fn wallet_prepare(
     max: Option<bool>,
     fee_included: Option<bool>,
 ) -> CommandResult<Prepared> {
-    nu8_pause()?;
+    nu8_pause(&app)?;
     nu8_phase1(&app).await?;
     check_waiting_payment(&app, &slot)?;
     let max = max.unwrap_or(false);
@@ -1154,7 +1155,7 @@ pub async fn wallet_prepare_batch(
     slot: State<'_, WalletSlot>,
     rows: Vec<lockit_wallet::batch::BatchRow>,
 ) -> CommandResult<PreparedBatch> {
-    nu8_pause()?;
+    nu8_pause(&app)?;
     nu8_phase1(&app).await?;
     check_waiting_payment(&app, &slot)?;
     let (contacts, only_saved) = saved_contacts(&app);
@@ -1395,7 +1396,7 @@ pub(crate) fn step(app: &AppHandle, text: &str) {
 /// the network. The lock closes again once the payment is out.
 #[tauri::command]
 pub async fn wallet_send(app: AppHandle, slot: State<'_, WalletSlot>, over_tor: bool) -> CommandResult<Sent> {
-    nu8_pause()?;
+    nu8_pause(&app)?;
     let phrase = slot.opened.lock().map_err(|_| problem("the app is in an unknown state"))?.clone()
         .ok_or_else(|| problem("the lock closed; open it again to send"))?;
     let payment = slot.prepared.lock().map_err(|_| problem("the app is in an unknown state"))?.take()
@@ -1453,7 +1454,7 @@ pub(crate) fn worked_out_too_long_ago(app: &AppHandle, payment: &PreparedPayment
 /// Hands a signed payment that did not get through to the network again.
 #[tauri::command]
 pub async fn wallet_send_again(app: AppHandle, slot: State<'_, WalletSlot>, over_tor: bool) -> CommandResult<Sent> {
-    nu8_pause()?;
+    nu8_pause(&app)?;
     nu8_phase1(&app).await?;
     let signed = slot.unsent.lock().map_err(|_| problem("the app is in an unknown state"))?.take()
         .ok_or_else(|| problem("there is no payment waiting"))?;
@@ -1467,7 +1468,7 @@ pub async fn wallet_send_again(app: AppHandle, slot: State<'_, WalletSlot>, over
 /// "lock_in" (transparent Zcash into the lock). Nothing leaves the wallet.
 #[tauri::command]
 pub async fn wallet_plan_move(app: AppHandle, slot: State<'_, WalletSlot>, kind: String) -> CommandResult<Prepared> {
-    nu8_pause()?;
+    nu8_pause(&app)?;
     nu8_phase1(&app).await?;
     check_waiting_payment(&app, &slot)?;
     let wallet = wallet(&app)?;
@@ -1489,7 +1490,7 @@ pub async fn wallet_plan_move(app: AppHandle, slot: State<'_, WalletSlot>, kind:
 /// Mac), but the keys are still asked, because it is signed with the words.
 #[tauri::command]
 pub async fn wallet_do_move(app: AppHandle, window: WebviewWindow, slot: State<'_, WalletSlot>, typed: Typed) -> CommandResult<Sent> {
-    nu8_pause()?;
+    nu8_pause(&app)?;
     let over_tor = load_settings(&app).tor;
     let payment = slot.prepared.lock().map_err(|_| problem("the app is in an unknown state"))?.take()
         .ok_or_else(|| problem("work out the move again"))?;
@@ -1684,7 +1685,16 @@ pub async fn settings_set_server(app: AppHandle, slot: State<'_, WalletSlot>, ho
         Duration::from_secs(20)
     };
     let answered = tauri::async_runtime::spawn_blocking(move || {
-        runtime().block_on(async { tokio::time::timeout(patience, Wallet::chain_tip(&server)).await })
+        runtime().block_on(async {
+            let first = tokio::time::timeout(patience, Wallet::chain_tip(&server)).await;
+            // A first connect to an onion over a fresh Tor is sometimes
+            // reset (seen 10 Dec 2026, Cake's onion): try once more.
+            if server.is_onion() && !matches!(first, Ok(Ok(_))) {
+                tokio::time::sleep(Duration::from_secs(3)).await;
+                return tokio::time::timeout(patience, Wallet::chain_tip(&server)).await;
+            }
+            first
+        })
     })
     .await
     .map_err(|e| problem(e.to_string()))?;

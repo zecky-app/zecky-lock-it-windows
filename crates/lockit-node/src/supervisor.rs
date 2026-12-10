@@ -289,6 +289,11 @@ impl GoMax {
         self.rpc().status()
     }
 
+    /// NU8's height as the node knows it, pending or active.
+    pub fn nu8_height(&self) -> Result<Option<u64>> {
+        self.rpc().nu8_height()
+    }
+
     /// NU8 Phase 1: the node's next pending upgrade (name, height).
     pub fn pending_upgrade(&self) -> Result<Option<(String, u64)>> {
         self.rpc().pending_upgrade()
