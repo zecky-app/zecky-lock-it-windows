@@ -2070,7 +2070,8 @@ function renderSync() {
   $("sync-bar-to").textContent = network ? numbers.format(network) : "…";
   const own = (sync.server || "").startsWith("your own node");
   $("sync-server").textContent = sync.server || "…";
-  $("sync-connection").textContent = own ? "Direct, to your own node" : "Encrypted (TLS)";
+  const onion = /\.onion(:\d+)?$/i.test(sync.server || "");
+  $("sync-connection").textContent = own ? "Direct, to your own node" : onion ? "Tor, onion service" : "Encrypted (TLS)";
   const problems = $("sync-problems");
   problems.textContent = "";
   if (!overview.problems.length) {

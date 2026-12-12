@@ -16,12 +16,15 @@ pub mod support {
     /// `MAINNET_EOS_HEIGHT` of Zakura 1.9.3 (the same as 1.9.1): about Dec 15, 2026 (1.9.0 to
     /// 1.8.9 stopped at 3,643,309, about Dec 5).
     pub const STOP_HEIGHT: u32 = 3_678_627;
+    /// SHA-256 of `node\zainod.exe`: Zaino feat/nu7 aaf8122 with our two
+    /// patches (zaino-patches/), the wallet service in front of Go Max.
+    pub const ZAINOD_SHA256: &str = "2d35a8c55d786d680ca072ec6013d23df997216e5e6bd604da402bbbce840b67";
     /// SHA-256 of `node\arti.exe`: Arti 2.8.0 (crates.io, --locked,
     /// onion services), the gateway for reading from an onion server.
-    pub const ARTI_SHA256: &str = "430dd9544562706576413194e859a362bfbcc76b75bf8e013ca4072729e971a8";
+    pub const ARTI_SHA256: &str = "2380b1568ca4c6b8f21d035a35451167fc1aedb2055a510563b3cb7f24d73730";
     /// The bundled zakurad.exe (Zakura 1.9.3, `--features sprout`), whose
     /// stop is [`STOP_HEIGHT`]: the two change together.
-    pub const ZAKURAD_SHA256: &str = "0f7ce8fc6be5917460eaa90b0c03d0bc6b6d9cd33aa18405241c142b5ffd526f";
+    pub const ZAKURAD_SHA256: &str = "fde95221ca5d6197a9b8332da4906753ffbe6d176987c44b796477d2e8829260";
     /// The stop's day, for the texts.
     pub const STOP_DAY: &str = "15 Dec";
     /// The short break: Lock it asks once, 48 hours of blocks before the
@@ -601,6 +604,9 @@ mod send_rule_tests {
 
 /// The words, the same as on Lock it Mac (Windows: "this PC").
 pub mod words {
+    /// Go Max's programs differ from the ones this Lock it was built with.
+    pub const NODE_NOT_SHIPPED: &str = "Go Max's node programs don't match this version of Lock it, so they were not started. Reinstall Lock it from zecky.app/windows.html.";
+
     /// NU8 Phase 1: sending paused before an agreed NU8 height.
     pub fn nu8_paused_before(height: u32) -> String {
         format!(
@@ -956,7 +962,7 @@ mod tests {
     fn the_stop_block_is_zakuras() {
         assert_eq!(STOP_HEIGHT, 3_678_627);
         assert_eq!(support::ZAKURAD_SHA256.len(), 64);
-        assert!(support::ZAKURAD_SHA256.starts_with("0f7ce8fc"));
+        assert!(support::ZAKURAD_SHA256.starts_with("fde95221"));
         // Before the stop: the owner's calm line (from the beta 9 bug fix).
         assert_eq!(words::support_notice(support::State::Fine, "Dec 10"), Some(words::update_follows()));
         assert_eq!(words::support_notice(support::State::Soon { at: NOW }, "Dec 10"), Some(words::update_follows()));
@@ -1132,5 +1138,14 @@ mod tests {
             words::nu8_paused_before(3_760_000),
             "The Zcash network upgrades to NU8 at block 3,760,000. Sending waits for a Zecky update. Your Zcash is safe and receiving keeps working. Nothing was sent."
         );
+    }
+
+    #[test]
+    fn every_node_program_is_pinned() {
+        for pin in [support::ZAKURAD_SHA256, support::ZAINOD_SHA256, support::ARTI_SHA256] {
+            assert_eq!(pin.len(), 64);
+            assert!(pin.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)), "{pin}");
+        }
+        assert!(words::NODE_NOT_SHIPPED.contains("not started"));
     }
 }

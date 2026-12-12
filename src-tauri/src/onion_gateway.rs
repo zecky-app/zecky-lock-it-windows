@@ -147,6 +147,6 @@ mod tests {
     fn only_the_shipped_arti_is_started() {
         assert!(!is_shipped_arti(b"not arti"));
         assert_eq!(lockit_node::rules::support::ARTI_SHA256.len(), 64);
-        assert!(lockit_node::rules::support::ARTI_SHA256.starts_with("430dd954"), "Arti 2.8.0 for Windows, built 9 Dec 2026");
+        assert!(lockit_node::rules::support::ARTI_SHA256.starts_with("2380b156"), "Arti 2.8.0 for Windows, reproducible build of 12 Dec 2026");
     }
 }

@@ -43,6 +43,19 @@ async def main():
         async with async_playwright() as p:
             b = await p.chromium.launch(channel="chrome", args=["--no-sandbox", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"])
 
+            # An onion server: the sync page says Tor, not TLS.
+            onion = "cakezecgh6enylxz3yya52pu4rq3bojy7zfhvnegqkq4qbbpzderjiqd.onion:9067"
+            pg = await page_with(b, base, {"sync": {"server": onion}})
+            await pg.click("#status-text"); await pg.wait_for_timeout(300)
+            conn = await pg.text_content("#sync-connection")
+            check("sync: onion server connection is Tor, onion service", conn == "Tor, onion service", conn)
+            await pg.close()
+            pg = await page_with(b, base, {})
+            await pg.click("#status-text"); await pg.wait_for_timeout(300)
+            conn = await pg.text_content("#sync-connection")
+            check("sync: public server connection stays TLS", conn == "Encrypted (TLS)", conn)
+            await pg.close()
+
             # A watch wallet just added from Orchard's start: its older blocks
             # are open, the newest are checked. The main wallet starts at 3,100,000.
             older = {"older": True, "scanned": 1687104, "scanFrom": 1687104,

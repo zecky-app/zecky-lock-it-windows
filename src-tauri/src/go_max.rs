@@ -489,6 +489,29 @@ fn copy_tree(from: &std::path::Path, to: &std::path::Path, progress: &mut impl F
     Ok(())
 }
 
+/// The SHA-256 of a file, as lowercase hex.
+fn sha256_hex(path: &std::path::Path) -> Option<String> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+    let mut file = std::fs::File::open(path).ok()?;
+    let mut hasher = Sha256::new();
+    let mut buf = vec![0u8; 1 << 20];
+    loop {
+        let n = file.read(&mut buf).ok()?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    Some(hasher.finalize().iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// Only the zakurad.exe and zainod.exe this build ships are started.
+fn programs_are_shipped(programs: &NodePrograms) -> bool {
+    sha256_hex(&programs.zakurad).as_deref() == Some(support::ZAKURAD_SHA256)
+        && sha256_hex(&programs.zainod).as_deref() == Some(support::ZAINOD_SHA256)
+}
+
 fn installed(app: &AppHandle) -> bool {
     programs(app).map(|p| p.zakurad.is_file() && p.zainod.is_file()).unwrap_or(false)
 }
@@ -626,6 +649,10 @@ pub(crate) fn start(app: &AppHandle) -> Result<(), String> {
             return Err(error);
         }
     };
+    if !programs_are_shipped(&programs) {
+        slot.busy.store(false, Ordering::SeqCst);
+        return Err(words::NODE_NOT_SHIPPED.into());
+    }
     let layout = match layout(&app) {
         Ok(layout) => layout,
         Err(error) => {
