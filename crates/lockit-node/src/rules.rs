@@ -13,15 +13,15 @@
 /// then; the Go Max page says up to which block. At the stop it asks: a
 /// public server, or wait. Never by itself.
 pub mod support {
-    /// `MAINNET_EOS_HEIGHT` of Zakura 1.9.1: about Dec 15, 2026 (1.9.0 to
+    /// `MAINNET_EOS_HEIGHT` of Zakura 1.9.3 (the same as 1.9.1): about Dec 15, 2026 (1.9.0 to
     /// 1.8.9 stopped at 3,643,309, about Dec 5).
     pub const STOP_HEIGHT: u32 = 3_678_627;
     /// SHA-256 of `node\arti.exe`: Arti 2.8.0 (crates.io, --locked,
     /// onion services), the gateway for reading from an onion server.
     pub const ARTI_SHA256: &str = "430dd9544562706576413194e859a362bfbcc76b75bf8e013ca4072729e971a8";
-    /// The bundled zakurad.exe (Zakura 1.9.1, `--features sprout`), whose
+    /// The bundled zakurad.exe (Zakura 1.9.3, `--features sprout`), whose
     /// stop is [`STOP_HEIGHT`]: the two change together.
-    pub const ZAKURAD_SHA256: &str = "48f7e81f10baaba26f735a06a0f6804b39d3fc7a52f58e7ea4d9c2be2be887b3";
+    pub const ZAKURAD_SHA256: &str = "0f7ce8fc6be5917460eaa90b0c03d0bc6b6d9cd33aa18405241c142b5ffd526f";
     /// The stop's day, for the texts.
     pub const STOP_DAY: &str = "15 Dec";
     /// The short break: Lock it asks once, 48 hours of blocks before the
@@ -956,7 +956,7 @@ mod tests {
     fn the_stop_block_is_zakuras() {
         assert_eq!(STOP_HEIGHT, 3_678_627);
         assert_eq!(support::ZAKURAD_SHA256.len(), 64);
-        assert!(support::ZAKURAD_SHA256.starts_with("48f7e81f"));
+        assert!(support::ZAKURAD_SHA256.starts_with("0f7ce8fc"));
         // Before the stop: the owner's calm line (from the beta 9 bug fix).
         assert_eq!(words::support_notice(support::State::Fine, "Dec 10"), Some(words::update_follows()));
         assert_eq!(words::support_notice(support::State::Soon { at: NOW }, "Dec 10"), Some(words::update_follows()));

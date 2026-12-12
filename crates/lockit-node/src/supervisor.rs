@@ -17,7 +17,9 @@ use crate::{
 /// How long Zakura gets to open its database and answer RPC.
 ///
 /// Opening a large state can take minutes after an unclean stop.
-const NODE_READY_TIMEOUT: Duration = Duration::from_secs(600);
+/// Zakura 1.9.3 upgrades the database to format 35 on its first start (a
+/// few minutes on a fast Mac, longer on an older PC): no stop halfway.
+const NODE_READY_TIMEOUT: Duration = Duration::from_secs(1800);
 
 /// How long Zaino must stay up after starting before Go Max counts it as
 /// running. A bad config makes it exit within a second or two.

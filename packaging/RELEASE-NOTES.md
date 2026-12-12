@@ -1,24 +1,36 @@
-# Zecky Lock it for Windows 0.1.0 beta 11
+# Zecky Lock it for Windows 0.1.0 beta 12
 
 A calm, self-custody Zcash wallet for Windows, with Go Max: your own pruned Zcash
 node, optional, on your PC. Free and open source (Apache-2.0).
 **Beta: use small amounts only (under 0.1 ZEC).**
 
-Install it over beta 10: your wallet and Go Max's data stay, and the node carries on
-where it is (no new sync).
+Install it over beta 11: your wallet and Go Max's data stay. On its first start Go Max
+updates its database (a few minutes, no new sync).
 
 ## Downloads
 
 | File | What |
 |---|---|
-| `ZeckyLockIt-0.1.0-beta.11-setup.exe` | Installer. Per-user, no admin rights needed. |
-| `ZeckyLockIt-0.1.0-beta.11-portable.zip` | The same app as a folder: unzip and run `Zecky Lock it.exe`. |
+| `ZeckyLockIt-0.1.0-beta.12-setup.exe` | Installer. Per-user, no admin rights needed. |
+| `ZeckyLockIt-0.1.0-beta.12-portable.zip` | The same app as a folder: unzip and run `Zecky Lock it.exe`. |
 | `SHA256SUMS.txt`, `SHA256SUMS.txt.asc` | Checksums, and my signature on them. |
 | `zecky-release-key.asc` | My public signing key. Fingerprint: `5FAF 9FC6 6F04 5B5F 7148 4960 77EB 552B C4BF DDD8`. |
 
 **Check before you run it:** see `VERIFY.txt`.
 
 Needs Windows 10 (1903+) or 11, x64. Go Max needs about 30 GB free.
+
+## What's new in beta 12
+
+- Go Max's node is updated to Zakura 1.9.3: its security limits, and its database
+  format 35. The first start updates Go Max's data in place (a few minutes, longer on
+  an older PC; no new sync). Older Lock it versions can't open it afterwards.
+  The stop stays at block 3,678,627, about 15 Dec: the version that moves it follows.
+- NU8: if the network upgrades before Lock it knows NU8, syncing and receiving carry
+  on and sending pauses with a plain message. Nothing is sent until a Zecky update.
+- Onion servers: under Network › Other you can enter a .onion server. Lock it reads
+  from it through its own Tor (Arti 2.8, started only for this, on this PC only).
+  Tested with Cake Wallet's public onion. Go Max does not replace an onion you chose.
 
 ## What's new in beta 11 (bug fix)
 
