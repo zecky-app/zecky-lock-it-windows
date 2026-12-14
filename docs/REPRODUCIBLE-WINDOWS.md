@@ -6,11 +6,11 @@ bytes. Lock it checks each file's SHA-256 before it starts it.
 
 | Program | Source | SHA-256 (stripped, as shipped) |
 |---|---|---|
-| `zakurad.exe` | Zakura v1.9.3 (`99d73e90c2566bc3f414b837f81979f76605966b`), `--features sprout` | `fde95221ca5d6197a9b8332da4906753ffbe6d176987c44b796477d2e8829260` |
+| `zakurad.exe` | Zakura v1.10.0 (`01625f5a6801f764e83125d24d3645422e7009b1`), `--features sprout` | `8bcfc50586f64802e69b928c974fe09d0fbb5c134e535118b64ea9904464c93e` |
 | `zainod.exe` | Zaino feat/nu7 `aaf8122a703704e05147d984f08ff82c789860ad` + `zaino-patches/0001`, `0002` | `2d35a8c55d786d680ca072ec6013d23df997216e5e6bd604da402bbbce840b67` |
 | `arti.exe` | crates.io `arti@2.8.0`, `--locked`, features `onion-service-cli-extra,onion-service-service,static-sqlite` | `2380b1568ca4c6b8f21d035a35451167fc1aedb2055a510563b3cb7f24d73730` |
 
-## What was tested (12 Dec 2026)
+## What was tested (12 Dec 2026; zakurad 1.10.0 on 14 Dec 2026)
 
 Each program was built twice on the same machine, in two folders whose paths
 differ in length (`…/ra/a` and `…/repro-second-folder-with-a-longer-path/b`).

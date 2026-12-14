@@ -1,24 +1,35 @@
-# Zecky Lock it for Windows 0.1.0 beta 12
+# Zecky Lock it for Windows 0.1.0 beta 13
 
 A calm, self-custody Zcash wallet for Windows, with Go Max: your own pruned Zcash
 node, optional, on your PC. Free and open source (Apache-2.0).
 **Beta: use small amounts only (under 0.1 ZEC).**
 
-Install it over beta 11: your wallet and Go Max's data stay. On its first start Go Max
-updates its database (a few minutes, no new sync).
+Install it over beta 12 or older: your wallet and Go Max's data stay. From beta 11 or
+older, Go Max updates its database on its first start (a few minutes, no new sync).
 
 ## Downloads
 
 | File | What |
 |---|---|
-| `ZeckyLockIt-0.1.0-beta.12-setup.exe` | Installer. Per-user, no admin rights needed. |
-| `ZeckyLockIt-0.1.0-beta.12-portable.zip` | The same app as a folder: unzip and run `Zecky Lock it.exe`. |
+| `ZeckyLockIt-0.1.0-beta.13-setup.exe` | Installer. Per-user, no admin rights needed. |
+| `ZeckyLockIt-0.1.0-beta.13-portable.zip` | The same app as a folder: unzip and run `Zecky Lock it.exe`. |
 | `SHA256SUMS.txt`, `SHA256SUMS.txt.asc` | Checksums, and my signature on them. |
 | `zecky-release-key.asc` | My public signing key. Fingerprint: `5FAF 9FC6 6F04 5B5F 7148 4960 77EB 552B C4BF DDD8`. |
 
 **Check before you run it:** see `VERIFY.txt`.
 
 Needs Windows 10 (1903+) or 11, x64. Go Max needs about 30 GB free.
+
+## What's new in beta 13 (bug fix: node update)
+
+- Go Max's node is updated to Zakura 1.10.0. Zakura 1.9.x stops at block 3,678,627
+  (15 Dec); 1.10.0 follows the chain to block 3,728,739 (about 29 Dec).
+- NU8 activates on Mainnet at block 3,685,000 (about 17 Dec). From that block sending
+  pauses with a plain message until a Zecky update; syncing and receiving carry on.
+  Your Zcash is safe.
+- Go Max takes its short break at NU8: its wallet service doesn't know NU8 yet. Lock it
+  asks first; with your OK it reads from a public server until the node update.
+  Sending stays over Tor.
 
 ## What's new in beta 12
 

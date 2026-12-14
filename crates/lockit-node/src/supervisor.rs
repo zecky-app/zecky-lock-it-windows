@@ -17,7 +17,7 @@ use crate::{
 /// How long Zakura gets to open its database and answer RPC.
 ///
 /// Opening a large state can take minutes after an unclean stop.
-/// Zakura 1.9.3 upgrades the database to format 35 on its first start (a
+/// Zakura 1.9.3 and later upgrade the database to format 35 on their first start (a
 /// few minutes on a fast Mac, longer on an older PC): no stop halfway.
 const NODE_READY_TIMEOUT: Duration = Duration::from_secs(1800);
 

@@ -122,7 +122,8 @@ async def main():
             await pg.wait_for_timeout(4500)
             check("coin: right once switched on", await pg.evaluate("document.getElementById('go-max-coin').classList.contains('on-right')"))
             title_right = await pg.evaluate("getComputedStyle(document.querySelector('#go-max-coin .coin-text')).alignItems")
-            check("coin: the words beside it on the left", title_right == "flex-end", title_right)
+            # Newer Chromium reports the same alignment as "flow-end".
+            check("coin: the words beside it on the left", title_right in ("flex-end", "flow-end"), title_right)
             await pg.click("#go-max-coin"); await pg.wait_for_timeout(300)
             check("coin: a click opens Go Max", await pg.is_visible("#sheet-gomax"))
             check("coin: a click switches nothing", (await pg.evaluate("window.__m.goMax.state")) == "starting")

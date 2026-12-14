@@ -154,7 +154,7 @@ pub(crate) fn effective_stop(app: &AppHandle, heard: u32) -> u32 {
 
 /// The short break now: its phase and the owner's answer for this stop.
 pub(crate) fn break_now(app: &AppHandle, heard: u32) -> (support::Break, Option<bool>) {
-    let stop = effective_stop(app, heard);
+    let stop = support::break_point(effective_stop(app, heard));
     let file = load_support(app);
     let seen_at = (file.seen_at > 0).then_some(file.seen_at);
     let at = now();
@@ -163,6 +163,11 @@ pub(crate) fn break_now(app: &AppHandle, heard: u32) -> (support::Break, Option<
     let phase = support::break_phase(support::projected(live, remembered, seen_at, at), stop);
     let answer = (file.break_stop == stop).then_some(()).and(file.break_choice.as_deref().map(|c| c == "allow"));
     (phase, answer)
+}
+
+/// Whether this break is NU8's rather than Zakura's stop.
+pub(crate) fn at_nu8_break(app: &AppHandle, heard: u32) -> bool {
+    support::break_point(effective_stop(app, heard)) == support::NU8_HEIGHT
 }
 
 /// From an hour before the stop the node rests (Go Max stays switched on,
@@ -180,7 +185,7 @@ pub fn go_max_break_choice(app: AppHandle, choice: String) -> Result<(), String>
     if choice != "allow" && choice != "not_now" {
         return Err("unknown choice".into());
     }
-    let stop = effective_stop(&app, crate::wallet::network_heard(&app));
+    let stop = support::break_point(effective_stop(&app, crate::wallet::network_heard(&app)));
     let mut file = load_support(&app);
     file.break_choice = Some(choice);
     file.break_stop = stop;
@@ -260,8 +265,8 @@ pub(crate) fn support_now(app: &AppHandle, wallet_network: u32) -> SupportView {
         break_phase,
         break_allowed,
         go_max_on,
-        break_question: words::break_question(),
-        paused_text: words::paused(),
+        break_question: words::break_question(at_nu8_break(app, wallet_network)),
+        paused_text: words::paused(at_nu8_break(app, wallet_network)),
     }
 }
 
@@ -636,8 +641,9 @@ pub(crate) fn start(app: &AppHandle) -> Result<(), String> {
     }
     // From an hour before the stop the node rests until its update
     // (also when Lock it starts after the PC slept past that point).
-    if break_now(&app, crate::wallet::network_heard(&app)).0 == support::Break::Switch {
-        return Err(words::paused());
+    let heard = crate::wallet::network_heard(&app);
+    if break_now(&app, heard).0 == support::Break::Switch {
+        return Err(words::paused(at_nu8_break(&app, heard)));
     }
     if slot.busy.swap(true, Ordering::SeqCst) {
         return Err("Go Max is busy".into());

@@ -14,6 +14,11 @@ use zcash_protocol::consensus::{BlockHeight, BranchId, MainNetwork};
 /// NU8's consensus branch ID (ZIP 200 registry).
 pub const NU8_BRANCH_ID: u32 = 0x42E1_3092;
 
+/// NU8 on Mainnet (official since 14 Dec 2026: Zakura 1.10.0 and
+/// zcash_protocol 0.12.0). From here sending pauses even if a server still
+/// reports NU7 (for example our Zaino, whose libraries don't know NU8).
+pub const NU8_MAINNET_HEIGHT: u32 = 3_685_000;
+
 static UPGRADE_AHEAD: AtomicBool = AtomicBool::new(false);
 
 /// Whether the network has upgraded to NU8 ahead of this engine. In memory only.
@@ -61,7 +66,10 @@ pub fn parse_branch(text: &str) -> Option<u32> {
 pub fn judge(server_branch: u32, server_tip: u32) -> BranchCheck {
     let ours = BranchId::for_height(&MainNetwork, BlockHeight::from_u32(server_tip));
     let ours_id = u32::from(ours);
-    if server_branch == ours_id {
+    if server_branch == ours_id && server_tip >= NU8_MAINNET_HEIGHT && ours == newest_known() {
+        // The server says NU7 where NU8 is active: trust the height.
+        BranchCheck::UpgradeAhead
+    } else if server_branch == ours_id {
         BranchCheck::Match
     } else if server_branch == NU8_BRANCH_ID && ours == newest_known() {
         BranchCheck::UpgradeAhead
@@ -92,7 +100,7 @@ mod tests {
     use super::*;
 
     const NU7: u32 = 0x7719_0AD9;
-    const TIP: u32 = 3_700_000;
+    const TIP: u32 = 3_680_000;
 
     #[test]
     fn branch_ids_are_read_as_servers_write_them() {
@@ -144,5 +152,12 @@ mod tests {
         let stop = apply(&BranchCheck::Mismatch { server: 1, ours: NU7 }).unwrap_err();
         assert!(stop.contains("syncing stopped"), "{stop}");
         assert!(!upgrade_ahead(), "a mismatch does not set the flag");
+    }
+
+    #[test]
+    fn from_nu8s_height_a_server_still_on_nu7_does_not_count() {
+        assert_eq!(judge(NU7, NU8_MAINNET_HEIGHT - 1), BranchCheck::Match);
+        assert_eq!(judge(NU7, NU8_MAINNET_HEIGHT), BranchCheck::UpgradeAhead);
+        assert_eq!(judge(NU8_BRANCH_ID, NU8_MAINNET_HEIGHT + 10), BranchCheck::UpgradeAhead);
     }
 }

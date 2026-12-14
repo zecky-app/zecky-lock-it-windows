@@ -377,7 +377,8 @@ fn set_sync(app: &AppHandle, state: &str, server: &Server, problem: Option<Strin
     let older = state == "up_to_date" && slot.sync.lock().map(|s| s.older).unwrap_or(false);
     let on_break = slot.on_break.load(std::sync::atomic::Ordering::SeqCst);
     let break_ask = slot.break_ask.load(std::sync::atomic::Ordering::SeqCst);
-    let break_text = break_ask.then(lockit_node::rules::words::break_question);
+    let break_text = break_ask
+        .then(|| lockit_node::rules::words::break_question(crate::go_max::at_nu8_break(app, network_heard(app))));
     let view = SyncView { state: state.into(), server: server.label(), problem, older, on_break, break_ask, break_text };
     if let Ok(mut sync) = slot.sync.lock() {
         *sync = view;
@@ -968,8 +969,10 @@ fn pace(app: &AppHandle, slot: &WalletSlot, balance: &Balance) -> Pace {
 /// The NU8 safety net: while the network is on NU8 and this engine is not,
 /// nothing is prepared, signed or sent (in memory only; clears by itself).
 pub(crate) fn nu8_pause(app: &AppHandle) -> CommandResult<()> {
-    if lockit_wallet::upgrade::upgrade_ahead() {
-        let height = app.state::<GoMaxSlot>().nu8_height();
+    // By the server's branch, or by NU8's official height (whichever first).
+    let past_nu8 = network_heard(app) >= lockit_wallet::upgrade::NU8_MAINNET_HEIGHT;
+    if lockit_wallet::upgrade::upgrade_ahead() || past_nu8 {
+        let height = app.state::<GoMaxSlot>().nu8_height().or(Some(lockit_wallet::upgrade::NU8_MAINNET_HEIGHT));
         return Err(problem(lockit_node::rules::words::nu8_sending_paused(height)));
     }
     Ok(())
