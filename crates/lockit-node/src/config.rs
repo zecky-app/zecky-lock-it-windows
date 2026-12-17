@@ -144,46 +144,35 @@ impl GoMaxSettings {
         write_toml("zakurad.toml", root)
     }
 
-    /// Zaino's config, as TOML.
+    /// Zaino's config (0.12 layout), as TOML.
     pub fn zaino_toml(&self, layout: &NodeLayout) -> Result<String> {
-        let mut grpc = Table::new();
-        grpc.insert("listen_address".into(), Self::loopback(self.wallet_port).into());
-
+        // JSON-RPC only: Zaino never opens the node's database.
         let mut validator = Table::new();
-        validator.insert("validator_jsonrpc_listen_address".into(), Self::loopback(self.rpc_port).into());
-        validator.insert("validator_cookie_path".into(), path(&layout.cookie_file())?);
+        validator.insert("kind".into(), "zcash_rpc".into());
+        validator.insert("rpc_address".into(), Self::loopback(self.rpc_port).into());
+        validator.insert("cookie_path".into(), path(&layout.cookie_file())?);
 
-        let mut service = Table::new();
-        service.insert("timeout".into(), Value::Integer(30));
-        service.insert("channel_size".into(), Value::Integer(32));
-
-        let mut cache = Table::new();
-        cache.insert("capacity".into(), Value::Integer(10_000));
-        cache.insert("shard_power".into(), Value::Integer(4));
-        let mut database = Table::new();
-        database.insert("path".into(), path(&layout.zaino_database())?);
-        database.insert("size".into(), Value::Integer(200));
-        database.insert("sync_write_batch_size".into(), Value::Integer(2));
-        database.insert("accumulator_rebuild_memory_size".into(), Value::Integer(1));
-        database.insert("sync_checkpoint_interval".into(), Value::Integer(120));
-        let mut storage = Table::new();
-        storage.insert("cache".into(), Value::Table(cache));
-        storage.insert("database".into(), Value::Table(database));
-
-        let mut root = Table::new();
-        root.insert("backend".into(), "rpc".into());
-        root.insert("network".into(), "Mainnet".into());
         // No index of its own: every read goes to the node, so wallets can
         // connect as soon as the node is at the tip (as on the Mac and Umbrel).
-        root.insert("ephemeral_finalised_state".into(), true.into());
-        // Unused with the RPC backend, but Zaino's default is a Unix path that
-        // is not valid on Windows, so set it to something real.
-        root.insert("zebra_db_path".into(), path(&layout.zakura_state())?);
-        root.insert("grpc_settings".into(), Value::Table(grpc));
-        root.insert("validator_settings".into(), Value::Table(validator));
-        root.insert("service".into(), Value::Table(service));
-        root.insert("storage".into(), Value::Table(storage));
-        root.insert("mempool".into(), Value::Table(Table::new()));
+        let mut indexes = Table::new();
+        indexes.insert("set".into(), "empty".into());
+
+        let mut persistence = Table::new();
+        persistence.insert("path".into(), path(&layout.zaino_database())?);
+
+        let mut grpc = Table::new();
+        grpc.insert("listen_address".into(), Self::loopback(self.wallet_port).into());
+        let mut serve = Table::new();
+        serve.insert("stream_timeout_secs".into(), Value::Integer(30));
+        serve.insert("stream_channel_size".into(), Value::Integer(32));
+        serve.insert("grpc".into(), Value::Table(grpc));
+
+        let mut root = Table::new();
+        root.insert("network".into(), "Mainnet".into());
+        root.insert("validator".into(), Value::Table(validator));
+        root.insert("indexes".into(), Value::Table(indexes));
+        root.insert("persistence".into(), Value::Table(persistence));
+        root.insert("serve".into(), Value::Table(serve));
         write_toml("zainod.toml", root)
     }
 

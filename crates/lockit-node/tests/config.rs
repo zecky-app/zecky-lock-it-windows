@@ -47,18 +47,17 @@ fn the_data_counters_are_on_this_computer_only() {
 fn zaino_reads_zakura_with_the_cookie_and_serves_on_loopback() {
     let layout = NodeLayout::new("/tmp/go-max");
     let config = parse(&GoMaxSettings::default().zaino_toml(&layout).unwrap());
-    assert_eq!(config["backend"].as_str(), Some("rpc"));
-    assert_eq!(config["ephemeral_finalised_state"].as_bool(), Some(true));
+    assert_eq!(config["validator"]["kind"].as_str(), Some("zcash_rpc"));
+    assert_eq!(config["indexes"]["set"].as_str(), Some("empty"));
     assert_eq!(config["network"].as_str(), Some("Mainnet"));
-    assert_eq!(config["grpc_settings"]["listen_address"].as_str(), Some("127.0.0.1:8137"));
-    assert_eq!(
-        config["validator_settings"]["validator_jsonrpc_listen_address"].as_str(),
-        Some("127.0.0.1:8232")
-    );
-    let cookie = config["validator_settings"]["validator_cookie_path"].as_str().unwrap();
+    assert_eq!(config["serve"]["grpc"]["listen_address"].as_str(), Some("127.0.0.1:8137"));
+    assert_eq!(config["validator"]["rpc_address"].as_str(), Some("127.0.0.1:8232"));
+    let cookie = config["validator"]["cookie_path"].as_str().unwrap();
     assert_eq!(std::path::Path::new(cookie), layout.cookie_file());
-    // No password is ever written.
-    assert!(config["validator_settings"].get("validator_password").is_none());
+    // No password is ever written, and JSON-RPC is not served.
+    assert!(config["validator"].get("password").is_none());
+    assert!(config["serve"].get("jsonrpc").is_none());
+    assert!(config.get("admin").is_none());
 }
 
 #[test]
@@ -67,7 +66,7 @@ fn windows_paths_survive_the_round_trip() {
     let root = r"C:\Users\Owner Name\AppData\Local\Zecky\Lock it\go-max";
     let layout = NodeLayout::new(root);
     let config = parse(&GoMaxSettings::default().zaino_toml(&layout).unwrap());
-    let path = config["storage"]["database"]["path"].as_str().unwrap();
+    let path = config["persistence"]["path"].as_str().unwrap();
     assert!(path.starts_with(root), "{path}");
 }
 
@@ -107,3 +106,4 @@ fn free_space_is_read() {
     let free = lockit_node::checks::free_bytes(&dir.path().join("not-yet/created")).unwrap();
     assert!(free > 0);
 }
+

@@ -16,9 +16,9 @@ pub mod support {
     /// `MAINNET_EOS_HEIGHT` of Zakura 1.10.0: about Dec 15, 2026 (1.9.0 to
     /// 1.8.9 stopped at 3,643,309, about Dec 5).
     pub const STOP_HEIGHT: u32 = 3_728_739;
-    /// SHA-256 of `node\zainod.exe`: Zaino feat/nu7 aaf8122 with our two
-    /// patches (zaino-patches/), the wallet service in front of Go Max.
-    pub const ZAINOD_SHA256: &str = "2d35a8c55d786d680ca072ec6013d23df997216e5e6bd604da402bbbce840b67";
+    /// SHA-256 of `node\zainod.exe`: Zaino 0.12.0 (tag zainod-0.12.0),
+    /// unchanged, the wallet service in front of Go Max.
+    pub const ZAINOD_SHA256: &str = "304d97dfc0f3166afdf4f522348f0bda3cb1037541ee2750bd53e30de64cf18d";
     /// SHA-256 of `node\arti.exe`: Arti 2.8.0 (crates.io, --locked,
     /// onion services), the gateway for reading from an onion server.
     pub const ARTI_SHA256: &str = "2380b1568ca4c6b8f21d035a35451167fc1aedb2055a510563b3cb7f24d73730";
@@ -34,10 +34,13 @@ pub mod support {
     pub const NU8_HEIGHT: u32 = 3_685_000;
     /// About when NU8 activates (17 Dec, 03:15 UTC).
     pub const NU8_DAY: &str = "17 Dec";
-    /// Our Zaino does not know NU8 yet, so Go Max takes its short break at
-    /// NU8 as at a stop: the earlier of the two.
+    /// Zaino 0.12.0 reads NU8 blocks, so Go Max runs through NU8. (Beta 13's
+    /// Zaino could not, and took its short break at NU8.)
+    pub const NODE_KNOWS_NU8: bool = true;
+    /// Where Go Max takes its short break: the stop, or NU8 if the node's
+    /// programs don't know NU8.
     pub fn break_point(stop: u32) -> u32 {
-        stop.min(NU8_HEIGHT)
+        if NODE_KNOWS_NU8 { stop } else { stop.min(NU8_HEIGHT) }
     }
     /// ... and, if allowed, reads from a public server from about an hour
     /// before it (for 1.9.1: from block 3,678,483).
@@ -628,7 +631,7 @@ pub mod words {
     /// Same words as Lock it Mac; the block when Go Max's Zakura knows it.
     pub fn nu8_sending_paused(height: Option<u32>) -> String {
         let at = height.map(|h| format!(" at block {}", grouped(h))).unwrap_or_default();
-        format!("The Zcash network upgrades to NU8{at}. Sending waits for a Zecky update. Your Zcash is safe and receiving keeps working. Nothing was sent.")
+        format!("The Zcash network moved to NU8{at}. Sending waits for a Zecky update. Your Zcash is safe and receiving keeps working. Nothing was sent.")
     }
 
     fn grouped(n: u32) -> String {
@@ -1095,22 +1098,23 @@ mod tests {
 
     /// The short break (owner's plan, 4 Dec): ask once from 48 hours of
     /// blocks before it, switch from about an hour before it. With Zakura
-    /// 1.10.0 the break is NU8's (3,685,000), before the stop (3,728,739).
+    /// 1.10.0 and Zaino 0.12.0 the break is the stop (3,728,739): both know NU8.
     #[test]
     fn break_phases_at_the_owners_blocks() {
         use support::{break_phase, break_point, Break};
         let at = break_point(STOP_HEIGHT);
-        assert_eq!(at, 3_685_000);
-        assert_eq!(at - support::ASK_BEFORE, 3_678_088);
-        assert_eq!(at - support::SWITCH_BEFORE, 3_684_856);
+        assert_eq!(at, 3_728_739);
+        assert_eq!(at - support::ASK_BEFORE, 3_721_827);
+        assert_eq!(at - support::SWITCH_BEFORE, 3_728_595);
         assert_eq!(break_phase(0, at), Break::Before, "nothing heard yet: nothing");
-        assert_eq!(break_phase(3_678_087, at), Break::Before);
-        assert_eq!(break_phase(3_678_088, at), Break::Ask);
-        assert_eq!(break_phase(3_684_855, at), Break::Ask);
-        assert_eq!(break_phase(3_684_856, at), Break::Switch);
-        assert_eq!(break_phase(at + 500, at), Break::Switch, "already past NU8: Go Max stays paused");
-        // A later Zakura and Zaino that know NU8 move the break on.
-        assert_eq!(break_phase(3_684_900, STOP_HEIGHT), Break::Before);
+        assert_eq!(break_phase(3_721_826, at), Break::Before);
+        assert_eq!(break_phase(3_721_827, at), Break::Ask);
+        assert_eq!(break_phase(3_728_594, at), Break::Ask);
+        assert_eq!(break_phase(3_728_595, at), Break::Switch);
+        assert_eq!(break_phase(at + 500, at), Break::Switch, "past the stop: Go Max stays paused");
+        // NU8 itself is no break any more.
+        assert_eq!(break_phase(3_684_900, at), Break::Before);
+        assert_eq!(break_phase(3_690_000, at), Break::Before);
     }
 
     /// A PC that slept past the switch: the remembered height moved on by
@@ -1118,11 +1122,11 @@ mod tests {
     #[test]
     fn a_pc_waking_past_the_switch_counts_the_clock() {
         use support::{break_phase, projected, Break};
-        let now = 1_797_600_000; // 18 Dec 2026, past NU8
+        let now = 1_798_545_600; // 29 Dec 2026, near the stop
         let seen = now - 10 * 3_600;
-        let remembered = 3_684_000;
-        let p = projected(3_684_000, remembered, Some(seen), now);
-        assert_eq!(p, 3_684_000 + 1_440);
+        let remembered = 3_727_500;
+        let p = projected(3_727_500, remembered, Some(seen), now);
+        assert_eq!(p, 3_727_500 + 1_440);
         assert_eq!(break_phase(p, support::break_point(STOP_HEIGHT)), Break::Switch);
         assert_eq!(projected(3_655_000, 0, None, now), 3_655_000, "nothing remembered: the live height");
         // A remembered height is never moved past what the clock allows.
@@ -1140,9 +1144,10 @@ mod tests {
         }
         assert!(words::paused(true).starts_with("Go Max is paused for NU8 until its update."));
         assert!(words::paused(false).contains("reached its last block"));
-        // NU8 comes before Zakura 1.10.0's stop, so Go Max's break is NU8's.
-        assert_eq!(support::break_point(support::STOP_HEIGHT), 3_685_000);
-        assert_eq!(support::break_point(3_000_000), 3_000_000, "a test stop below NU8 stays");
+        // Zaino 0.12.0 knows NU8: Go Max's break is the stop, not NU8.
+        assert!(support::NODE_KNOWS_NU8);
+        assert_eq!(support::break_point(support::STOP_HEIGHT), 3_728_739);
+        assert_eq!(support::break_point(3_000_000), 3_000_000);
         assert_eq!(words::ON_BREAK, "Using a public server until your node update");
     }
 
@@ -1150,9 +1155,9 @@ mod tests {
     fn the_nu8_pause_says_what_happens_and_that_nothing_was_sent() {
         assert_eq!(
             words::nu8_sending_paused(None),
-            "The Zcash network upgrades to NU8. Sending waits for a Zecky update. Your Zcash is safe and receiving keeps working. Nothing was sent."
+            "The Zcash network moved to NU8. Sending waits for a Zecky update. Your Zcash is safe and receiving keeps working. Nothing was sent."
         );
-        assert!(words::nu8_sending_paused(Some(3_760_000)).starts_with("The Zcash network upgrades to NU8 at block 3,760,000. "));
+        assert!(words::nu8_sending_paused(Some(3_685_000)).starts_with("The Zcash network moved to NU8 at block 3,685,000. "));
         let text = words::nu8_sending_paused(None);
         assert!(text.contains("Your Zcash is safe and receiving keeps working."));
         assert!(text.ends_with("Nothing was sent."));

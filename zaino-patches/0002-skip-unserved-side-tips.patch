@@ -1,0 +1,25 @@
+diff --git a/packages/zaino-chain-head-service/src/service.rs b/packages/zaino-chain-head-service/src/service.rs
+index 13002763..9de78668 100644
+--- a/packages/zaino-chain-head-service/src/service.rs
++++ b/packages/zaino-chain-head-service/src/service.rs
+@@ -703,12 +703,14 @@ impl<S: ChainHeadBlockSource> ChainHeadService<S> {
+             {
+                 continue;
+             }
+-            let block = self.block_at_hash(tip.hash).await?.ok_or_else(|| {
+-                ChainHeadAdvanceError::InconsistentSource(format!(
+-                    "validator lists the tip {} but does not serve it",
+-                    tip.hash
+-                ))
+-            })?;
++            // Zecky Go Max patch: a side tip the validator lists but no longer serves is
++            // skipped, not an error. Zakura (1.10.0, pruned) lists an abandoned fork's tip in
++            // getchaintips yet answers "not found" for its block (seen 17 Dec 2026 after NU8);
++            // as an error, the chain head retried forever and never served wallets. Seeding
++            // side tips only remembers forks for a later reorg; the best chain is unaffected.
++            let Some(block) = self.block_at_hash(tip.hash).await? else {
++                continue;
++            };
+             // onto the side branch, then back: it stays as a retained branch
+             self.handle_reorg(&mut graph, &block).await?;
+             self.handle_reorg(&mut graph, &best).await?;

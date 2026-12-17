@@ -16,7 +16,7 @@ mkdir -p "$OUT"
 
 case "$PROG" in
   zakurad) source $EXP/env-gnu.sh; SRC0=$EXP/zakura-next; BUILD=(cargo build --release --locked -p zakura --features sprout -Zbuild-std=std,panic_abort --target x86_64-pc-windows-gnu); BIN=zakurad.exe; STD="" ;;
-  zainod)  source $EXP/env-gnu.sh; SRC0=$EXP/zaino-nu7;   BUILD=(cargo build --release --locked -p zainod -Zbuild-std=std,panic_abort --target x86_64-pc-windows-gnu); BIN=zainod.exe; STD="" ;;
+  zainod)  source $EXP/env-gnu.sh; SRC0=$EXP/zp-verify; export SOURCE_DATE_EPOCH=1797440256 ZAINO_GIT_COMMIT_ID=daf93adb955dee6ad62e40df4d5da5a32a72d161 ZAINO_GIT_BRANCH=zainod-0.12.0 ZAINO_GIT_COMMIT_DATE=1797440256; BUILD=(cargo build --release --locked -p zainod -Zbuild-std=std,panic_abort --target x86_64-pc-windows-gnu); BIN=zainod.exe; STD="" ;;
   arti)    source $EXP/env-gnu.sh; SRC0=""; BIN=arti.exe; STD="" ;;
   *) echo "unknown $PROG"; exit 2 ;;
 esac

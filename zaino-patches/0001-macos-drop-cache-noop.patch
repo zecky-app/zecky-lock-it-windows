@@ -1,0 +1,43 @@
+diff --git a/packages/zaino-persistence-lsm-tree/src/fs/real.rs b/packages/zaino-persistence-lsm-tree/src/fs/real.rs
+index cfa3f18..817703e 100644
+--- a/packages/zaino-persistence-lsm-tree/src/fs/real.rs
++++ b/packages/zaino-persistence-lsm-tree/src/fs/real.rs
+@@ -223,6 +223,24 @@ fn uncached(path: &Path) -> io::Result<(File, bool)> {
+     cached(path)
+ }
+ 
++/// `file`'s cached pages released: a hint only (`POSIX_FADV_DONTNEED`)
++#[cfg(not(target_vendor = "apple"))]
++fn drop_page_cache(file: &File) -> io::Result<()> {
++    Ok(rustix::fs::fadvise(
++        file,
++        0,
++        None,
++        rustix::fs::Advice::DontNeed,
++    )?)
++}
++
++/// No `posix_fadvise` on Apple platforms (Zecky Go Max patch): the hint is skipped; nothing
++/// read or written changes
++#[cfg(target_vendor = "apple")]
++fn drop_page_cache(_file: &File) -> io::Result<()> {
++    Ok(())
++}
++
+ /// `len` bytes of `file` through an aligned buffer, in aligned reads (direct I/O's rules)
+ fn read_aligned(file: &File, len: usize) -> io::Result<Vec<u8>> {
+     let too_large = || io::Error::other("an uncached read past usize");
+@@ -283,12 +301,7 @@ impl FileHandle for RealFile {
+     }
+ 
+     fn drop_cache(&self) -> io::Result<()> {
+-        Ok(rustix::fs::fadvise(
+-            &self.0,
+-            0,
+-            None,
+-            rustix::fs::Advice::DontNeed,
+-        )?)
++        drop_page_cache(&self.0)
+     }
+ 
+     fn map(&self, len: usize) -> io::Result<Option<Mapping>> {

@@ -1,24 +1,55 @@
-# Zecky Lock it for Windows 0.1.0 beta 13
+# Zecky Lock it for Windows 0.1.0 beta 14
 
 A calm, self-custody Zcash wallet for Windows, with Go Max: your own pruned Zcash
 node, optional, on your PC. Free and open source (Apache-2.0).
 **Beta: use small amounts only (under 0.1 ZEC).**
 
-Install it over beta 12 or older: your wallet and Go Max's data stay. From beta 11 or
+Install it over beta 13 or older: your wallet and Go Max's data stay. From beta 11 or
 older, Go Max updates its database on its first start (a few minutes, no new sync).
 
 ## Downloads
 
 | File | What |
 |---|---|
-| `ZeckyLockIt-0.1.0-beta.13-setup.exe` | Installer. Per-user, no admin rights needed. |
-| `ZeckyLockIt-0.1.0-beta.13-portable.zip` | The same app as a folder: unzip and run `Zecky Lock it.exe`. |
+| `ZeckyLockIt-0.1.0-beta.14-setup.exe` | Installer. Per-user, no admin rights needed. |
+| `ZeckyLockIt-0.1.0-beta.14-portable.zip` | The same app as a folder: unzip and run `Zecky Lock it.exe`. |
 | `SHA256SUMS.txt`, `SHA256SUMS.txt.asc` | Checksums, and my signature on them. |
 | `zecky-release-key.asc` | My public signing key. Fingerprint: `5FAF 9FC6 6F04 5B5F 7148 4960 77EB 552B C4BF DDD8`. |
 
 **Check before you run it:** see `VERIFY.txt`.
 
+SHA-256 (the same as in `SHA256SUMS.txt`):
+
+```
+7bd3d28a666f49c6c73f87654e0c129877196f42e2978acf99934aa3d2a9c516  ZeckyLockIt-0.1.0-beta.14-setup.exe
+83d5799a8df4f55a25870582eb6edff566cd4166d0b9474ed38e1d5a7e60e38a  ZeckyLockIt-0.1.0-beta.14-portable.zip
+```
+
+Node programs inside (Lock it checks these before it starts them):
+
+```
+8bcfc50586f64802e69b928c974fe09d0fbb5c134e535118b64ea9904464c93e  node/zakurad.exe  (Zakura 1.10.0)
+304d97dfc0f3166afdf4f522348f0bda3cb1037541ee2750bd53e30de64cf18d  node/zainod.exe   (Zaino 0.12.0 + zaino-patches)
+2380b1568ca4c6b8f21d035a35451167fc1aedb2055a510563b3cb7f24d73730  node/arti.exe     (Arti 2.8.0)
+```
+
 Needs Windows 10 (1903+) or 11, x64. Go Max needs about 30 GB free.
+
+## What's new in beta 14 (bug fix: Go Max through NU8)
+
+- Go Max's wallet service is updated to Zaino 0.12.0, which reads NU8 blocks. Go Max
+  no longer takes a break at NU8: it keeps running on your own node, and Lock it moves
+  back from the public server to Go Max by itself.
+- On its first start Zaino 0.12.0 uses a new settings layout, written by Lock it. Go Max
+  stores no index of its own, as before, so there is nothing to rebuild.
+- Sending still pauses after NU8 with a plain message. NU8 sending comes in the next
+  Zecky update, on the new wallet libraries. Syncing and receiving carry on. Your Zcash
+  is safe.
+- Go Max's node stays on Zakura 1.10.0 (next stop block 3,728,739, about 29 Dec).
+- Zaino is built from its 0.12.0 tag with three small changes (zaino-patches/): Windows
+  file I/O, and skipping fork tips the node no longer serves (the same fix as on the Mac).
+  Our two earlier Zaino changes are gone.
+  Built twice, byte-identical (docs/REPRODUCIBLE-WINDOWS.md).
 
 ## What's new in beta 13 (bug fix: node update)
 

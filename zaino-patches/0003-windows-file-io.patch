@@ -1,0 +1,178 @@
+diff --git a/packages/zaino-persistence-lsm-tree/src/fs.rs b/packages/zaino-persistence-lsm-tree/src/fs.rs
+index ea3cb0f..04e8489 100644
+--- a/packages/zaino-persistence-lsm-tree/src/fs.rs
++++ b/packages/zaino-persistence-lsm-tree/src/fs.rs
+@@ -159,11 +159,15 @@ impl Mapping {
+ 
+     /// `MADV_WILLNEED` over `range` (advisory: a failure costs page faults, not correctness)
+     pub(crate) fn will_need(&self, range: Range<usize>) {
++        // advisory: the kernel refusing it changes nothing read (no `madvise` on Windows:
++        // Zecky Go Max patch)
++        #[cfg(unix)]
+         if let Some(map) = &self.advice {
+-            // advisory: the kernel refusing it changes nothing read
+             map.advise_range(memmap2::Advice::WillNeed, range.start, range.len())
+                 .ok();
+         }
++        #[cfg(not(unix))]
++        let _ = range;
+     }
+ 
+     /// Bytes of the first `len` in page cache (`None` = not knowable: no real mapping, or the
+@@ -173,6 +177,11 @@ impl Mapping {
+     }
+ 
+     /// Readahead for this mapping only (advice is per mapping, never per file; advisory)
++    #[cfg(not(unix))]
++    pub(crate) fn advise(&self, _access: Access) {}
++
++    /// Readahead for this mapping only (advice is per mapping, never per file; advisory)
++    #[cfg(unix)]
+     pub(crate) fn advise(&self, access: Access) {
+         let advice = match access {
+             Access::Normal => return,
+diff --git a/packages/zaino-persistence-lsm-tree/src/fs/real.rs b/packages/zaino-persistence-lsm-tree/src/fs/real.rs
+index 817703e..fab1d2d 100644
+--- a/packages/zaino-persistence-lsm-tree/src/fs/real.rs
++++ b/packages/zaino-persistence-lsm-tree/src/fs/real.rs
+@@ -4,7 +4,6 @@ use std::{
+     fs::{File, OpenOptions},
+     io,
+     ops::Range,
+-    os::unix::fs::FileExt,
+     path::Path,
+     sync::Arc,
+ };
+@@ -101,12 +100,21 @@ impl Fs for RealFs {
+         }
+     }
+ 
++    #[cfg(unix)]
+     fn set_read_only(&self, path: &Path) -> io::Result<()> {
+         use std::os::unix::fs::PermissionsExt as _;
+ 
+         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o444))
+     }
+ 
++    /// Windows (Zecky Go Max patch): the read-only attribute
++    #[cfg(windows)]
++    fn set_read_only(&self, path: &Path) -> io::Result<()> {
++        let mut permissions = std::fs::metadata(path)?.permissions();
++        permissions.set_readonly(true);
++        std::fs::set_permissions(path, permissions)
++    }
++
+     fn list(&self, dir: &Path) -> io::Result<Vec<String>> {
+         let mut names = Vec::new();
+         for entry in std::fs::read_dir(dir)? {
+@@ -224,7 +232,7 @@ fn uncached(path: &Path) -> io::Result<(File, bool)> {
+ }
+ 
+ /// `file`'s cached pages released: a hint only (`POSIX_FADV_DONTNEED`)
+-#[cfg(not(target_vendor = "apple"))]
++#[cfg(not(any(target_vendor = "apple", windows)))]
+ fn drop_page_cache(file: &File) -> io::Result<()> {
+     Ok(rustix::fs::fadvise(
+         file,
+@@ -236,11 +244,77 @@ fn drop_page_cache(file: &File) -> io::Result<()> {
+ 
+ /// No `posix_fadvise` on Apple platforms (Zecky Go Max patch): the hint is skipped; nothing
+ /// read or written changes
+-#[cfg(target_vendor = "apple")]
++#[cfg(any(target_vendor = "apple", windows))]
+ fn drop_page_cache(_file: &File) -> io::Result<()> {
+     Ok(())
+ }
+ 
++/// Positional read (Unix `pread`)
++#[cfg(unix)]
++fn read_at(file: &File, buf: &mut [u8], at: u64) -> io::Result<usize> {
++    std::os::unix::fs::FileExt::read_at(file, buf, at)
++}
++
++/// Positional read (Zecky Go Max patch: Windows `ReadFile` at an offset)
++#[cfg(windows)]
++fn read_at(file: &File, buf: &mut [u8], at: u64) -> io::Result<usize> {
++    std::os::windows::fs::FileExt::seek_read(file, buf, at)
++}
++
++/// Positional write (Unix `pwrite`)
++#[cfg(unix)]
++fn write_at(file: &File, buf: &[u8], at: u64) -> io::Result<usize> {
++    std::os::unix::fs::FileExt::write_at(file, buf, at)
++}
++
++/// Positional write (Zecky Go Max patch: Windows `WriteFile` at an offset)
++#[cfg(windows)]
++fn write_at(file: &File, buf: &[u8], at: u64) -> io::Result<usize> {
++    std::os::windows::fs::FileExt::seek_write(file, buf, at)
++}
++
++/// All of `buf` from `at`, as Unix `read_exact_at`
++fn read_exact_at(file: &File, mut buf: &mut [u8], mut at: u64) -> io::Result<()> {
++    while !buf.is_empty() {
++        match read_at(file, buf, at) {
++            Ok(0) => {
++                return Err(io::Error::new(
++                    io::ErrorKind::UnexpectedEof,
++                    "failed to fill whole buffer",
++                ))
++            }
++            Ok(read) => {
++                buf = &mut buf[read..];
++                at = at.saturating_add(read as u64);
++            }
++            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
++            Err(error) => return Err(error),
++        }
++    }
++    Ok(())
++}
++
++/// All of `buf` at `at`, as Unix `write_all_at`
++fn write_all_at(file: &File, mut buf: &[u8], mut at: u64) -> io::Result<()> {
++    while !buf.is_empty() {
++        match write_at(file, buf, at) {
++            Ok(0) => {
++                return Err(io::Error::new(
++                    io::ErrorKind::WriteZero,
++                    "failed to write whole buffer",
++                ))
++            }
++            Ok(written) => {
++                buf = &buf[written..];
++                at = at.saturating_add(written as u64);
++            }
++            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
++            Err(error) => return Err(error),
++        }
++    }
++    Ok(())
++}
++
+ /// `len` bytes of `file` through an aligned buffer, in aligned reads (direct I/O's rules)
+ fn read_aligned(file: &File, len: usize) -> io::Result<Vec<u8>> {
+     let too_large = || io::Error::other("an uncached read past usize");
+@@ -256,7 +330,7 @@ fn read_aligned(file: &File, len: usize) -> io::Result<Vec<u8>> {
+     let mut done = 0usize;
+     while done < len {
+         let rest = aligned.get_mut(done..).unwrap_or_default();
+-        match file.read_at(rest, done as u64) {
++        match read_at(file, rest, done as u64) {
+             Ok(0) => break,
+             Ok(read) => done = done.saturating_add(read),
+             Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+@@ -281,11 +355,11 @@ impl FileHandle for RealFile {
+     }
+ 
+     fn read_exact_at(&self, buf: &mut [u8], at: u64) -> io::Result<()> {
+-        self.0.read_exact_at(buf, at)
++        read_exact_at(&self.0, buf, at)
+     }
+ 
+     fn write_all_at(&self, buf: &[u8], at: u64) -> io::Result<()> {
+-        self.0.write_all_at(buf, at)
++        write_all_at(&self.0, buf, at)
+     }
+ 
+     fn set_len(&self, len: u64) -> io::Result<()> {

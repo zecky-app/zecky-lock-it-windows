@@ -7,10 +7,10 @@ bytes. Lock it checks each file's SHA-256 before it starts it.
 | Program | Source | SHA-256 (stripped, as shipped) |
 |---|---|---|
 | `zakurad.exe` | Zakura v1.10.0 (`01625f5a6801f764e83125d24d3645422e7009b1`), `--features sprout` | `8bcfc50586f64802e69b928c974fe09d0fbb5c134e535118b64ea9904464c93e` |
-| `zainod.exe` | Zaino feat/nu7 `aaf8122a703704e05147d984f08ff82c789860ad` + `zaino-patches/0001`, `0002` | `2d35a8c55d786d680ca072ec6013d23df997216e5e6bd604da402bbbce840b67` |
+| `zainod.exe` | Zaino 0.12.0 (tag `zainod-0.12.0`, `daf93adb955dee6ad62e40df4d5da5a32a72d161`) + `zaino-patches/0001`–`0003` | `304d97dfc0f3166afdf4f522348f0bda3cb1037541ee2750bd53e30de64cf18d` |
 | `arti.exe` | crates.io `arti@2.8.0`, `--locked`, features `onion-service-cli-extra,onion-service-service,static-sqlite` | `2380b1568ca4c6b8f21d035a35451167fc1aedb2055a510563b3cb7f24d73730` |
 
-## What was tested (12 Dec 2026; zakurad 1.10.0 on 14 Dec 2026)
+## What was tested (12 Dec 2026; zakurad 1.10.0 on 14 Dec 2026; zainod 0.12.0 on 17 Dec 2026)
 
 Each program was built twice on the same machine, in two folders whose paths
 differ in length (`…/ra/a` and `…/repro-second-folder-with-a-longer-path/b`).
@@ -31,6 +31,12 @@ compares them. The settings that make the result reproducible:
 - The standard library is built with the program (`-Zbuild-std=std,panic_abort`),
   so its paths are remapped too.
 - `x86_64-w64-mingw32-strip` on the result; the stripped file is what ships.
+- zainod only: `SOURCE_DATE_EPOCH=1797440256` (the commit time of `daf93adb`),
+  `ZAINO_GIT_COMMIT_ID=daf93adb955dee6ad62e40df4d5da5a32a72d161`,
+  `ZAINO_GIT_BRANCH=zainod-0.12.0`, `ZAINO_GIT_COMMIT_DATE=1797440256`. Zaino and its
+  mimalloc otherwise stamp the build day and the git state into the program.
+- zainod only: Zaino also stamps the login name of whoever builds it (`whoami`).
+  Ours is `root`; build as a user named `root` to get the same bytes.
 
 ## Tools
 

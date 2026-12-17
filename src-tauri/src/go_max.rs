@@ -167,7 +167,7 @@ pub(crate) fn break_now(app: &AppHandle, heard: u32) -> (support::Break, Option<
 
 /// Whether this break is NU8's rather than Zakura's stop.
 pub(crate) fn at_nu8_break(app: &AppHandle, heard: u32) -> bool {
-    support::break_point(effective_stop(app, heard)) == support::NU8_HEIGHT
+    !support::NODE_KNOWS_NU8 && support::break_point(effective_stop(app, heard)) == support::NU8_HEIGHT
 }
 
 /// From an hour before the stop the node rests (Go Max stays switched on,
