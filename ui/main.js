@@ -13,6 +13,7 @@ const MIN_PASSPHRASE = 12;
 /// "Really open the lock?" waits this long by default, as Lock it Mac.
 let OPEN_WAIT = 10;
 const NU7_HEIGHT = 3_543_405;
+const NU8_HEIGHT = 3_685_000;
 
 const $ = (id) => document.getElementById(id);
 
@@ -1948,6 +1949,9 @@ $("outside-later").addEventListener("click", () => { $("outside-prompt").hidden 
 $("outside-lockin").addEventListener("click", () => { $("outside-prompt").hidden = true; openMove("lock_in"); });
 
 // Activity
+/// Payments whose details are open: kept across redraws (the list is
+/// redrawn on every refresh, which closed them).
+const openDetails = new Set();
 function renderActivity() {
   // Export the payments, not the lock's log; nothing to export when empty.
   $("export-row").hidden = activityTab !== "payments";
@@ -1987,10 +1991,13 @@ function renderActivity() {
     line.setAttribute("role", "button");
     line.setAttribute("aria-expanded", "false");
     const details = activityDetails(item);
-    details.hidden = true;
+    details.hidden = !openDetails.has(item.txid);
+    line.setAttribute("aria-expanded", String(!details.hidden));
     const toggle = (event) => {
       if (event.target.closest("button, .paid-lines")) return;
+      if (event.target.closest(".activity-details") && event.type === "click") return;
       details.hidden = !details.hidden;
+      if (details.hidden) openDetails.delete(item.txid); else openDetails.add(item.txid);
       line.setAttribute("aria-expanded", String(!details.hidden));
     };
     line.addEventListener("click", toggle);
@@ -2127,7 +2134,8 @@ function renderSync() {
     $("sync-older").textContent = `${Math.floor(below.share * 100)}% checked · from ${numbers.format(below.start)}`
       + (pace.newest_checked && pace.minutes ? ` · about ${pace.minutes} min` : "");
   }
-  $("sync-blocktime").textContent = network === 0 ? "…" : network >= NU7_HEIGHT ? "25 seconds (since NU7)" : "75 seconds";
+  $("sync-upgrade").textContent = network === 0 ? "…" : network >= NU8_HEIGHT ? `NU8, since block ${numbers.format(NU8_HEIGHT)}` : network >= NU7_HEIGHT ? "NU7" : "Before NU7";
+  $("sync-blocktime").textContent = network === 0 ? "…" : network >= NU7_HEIGHT ? "25 seconds" : "75 seconds";
   $("sync-birthday").textContent = from ? `Block ${numbers.format(from)}` : "…";
   $("sync-bar").style.width = `${Math.max(share > 0 ? 1.5 : 0, (share ?? 0) * 100)}%`;
   $("sync-bar-from").textContent = from ? numbers.format(from) : "…";
@@ -3024,7 +3032,7 @@ function renderSettings() {
   const b = (overview && overview.balance) || {};
   // Overview
   $("net-block").textContent = b.chain_tip ? `Block ${numbers.format(b.chain_tip)}` : "Catching up…";
-  $("net-pace").textContent = b.chain_tip ? (b.chain_tip >= NU7_HEIGHT ? "A block every 25 seconds, since NU7" : "A block every 75 seconds") : "";
+  $("net-pace").textContent = b.chain_tip ? (b.chain_tip >= NU8_HEIGHT ? "NU8 since block 3,685,000 · a block every 25 seconds" : b.chain_tip >= NU7_HEIGHT ? "A block every 25 seconds, since NU7" : "A block every 75 seconds") : "";
   $("row-network").textContent = !s.server ? "zec.rocks" : isOwnNode(s.server) ? "Your own node (Go Max)" : `${s.server[0]}${s.server[1] === 443 ? "" : ":" + s.server[1]}`;
   $("row-display").textContent = `${{ dark: "Dark", light: "Light", auto: "Same as this PC" }[themeChoice()]} · Value ${currency() === "none" ? "None" : currency().toUpperCase()}`;
   const keys = overview ? overview.keys.map((k) => KEY_NAMES[k.kind]) : [];

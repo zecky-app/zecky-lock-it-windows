@@ -74,8 +74,15 @@ async def main():
             check("button says Copied", (await d0.locator(".copy-txid").text_content()) == "Copied")
             check("Copy does not close the details", await d0.is_visible())
 
-            await rows.nth(0).click(); await pg.wait_for_timeout(150)
+            await pg.evaluate("renderActivity()"); await pg.wait_for_timeout(150)
+            d0 = pg.locator("#activity-list > li").nth(0).locator(".activity-details")
+            check("stays open when the list is redrawn (refresh)", await d0.is_visible())
+            await d0.locator(".txid").click(); await pg.wait_for_timeout(150)
+            check("clicking inside the details (to select the ID) keeps them open", await d0.is_visible())
+            await pg.locator("#activity-list > li").nth(0).locator(".what").click(); await pg.wait_for_timeout(150)
             check("tap again closes", not await d0.is_visible())
+            await pg.evaluate("renderActivity()"); await pg.wait_for_timeout(150)
+            check("closed stays closed after a redraw", not await pg.locator("#activity-list > li").nth(0).locator(".activity-details").is_visible())
 
             await rows.nth(1).click(); await pg.wait_for_timeout(150)
             t1 = await rows.nth(1).locator(".activity-details").inner_text()

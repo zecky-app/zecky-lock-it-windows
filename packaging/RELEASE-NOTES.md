@@ -23,8 +23,8 @@ older, Go Max updates its database on its first start (a few minutes, no new syn
 SHA-256 (the same as in `SHA256SUMS.txt`):
 
 ```
-45f583e1d868ea7ddd7020609e1bb25734767e882f1bfa8aa0d69f26af099546  ZeckyLockIt-0.1.0-beta.15-setup.exe
-135f09fba3d876fe5ee525da2f17c859a8663775360f669a40a7bee793329202  ZeckyLockIt-0.1.0-beta.15-portable.zip
+d8e6e1214272fdee989786728476abce14d29c748ccc24aedc34b169a13c4b2d  ZeckyLockIt-0.1.0-beta.15-setup.exe
+b988e22b1f528403f7fbdd278053377d9692480b533920f3db2f4192eece1a60  ZeckyLockIt-0.1.0-beta.15-portable.zip
 ```
 
 Node programs inside (Lock it checks these before it starts them):
@@ -56,6 +56,7 @@ Needs Windows 10 (1903+) or 11, x64. Go Max needs about 30 GB free.
   in a test build), while Lock it for Mac uses it without trouble.
 - Activity: tap a payment to see its status, block, date, fee and transaction ID, with a
   button to copy the ID.
+- Sync and Go Max now show the network upgrade: NU8, since block 3,685,000.
 - Known: with "Send over Tor" off, a payment goes to Go Max, and in a test your own node
   accepted it but did not pass it on to the network. Keep "Send over Tor" on (the default).
 - Go Max is unchanged: Zakura 1.10.0 and Zaino 0.12.0 with zaino-patches 0001-0004.
