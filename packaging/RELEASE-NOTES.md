@@ -23,8 +23,8 @@ older, Go Max updates its database on its first start (a few minutes, no new syn
 SHA-256 (the same as in `SHA256SUMS.txt`):
 
 ```
-458c8b32589ba483aa19641fe4f11d57d8b619bddb84639dc80051fd1781ac82  ZeckyLockIt-0.1.0-beta.15-setup.exe
-c67638f1b4c2fc63702812c2d7f30e9080b002e6e123744572546db801f37472  ZeckyLockIt-0.1.0-beta.15-portable.zip
+46cc11b3466315e5981f58bfc294bbba2434871ba4cb60b21fe2df37adcb14b9  ZeckyLockIt-0.1.0-beta.15-setup.exe
+0d70dc8fb68421e242808c011bd5c9a74cf453b7fc40a34ec143ec0b96edfc99  ZeckyLockIt-0.1.0-beta.15-portable.zip
 ```
 
 Node programs inside (Lock it checks these before it starts them):

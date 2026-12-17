@@ -228,7 +228,31 @@ impl Wallet {
         let conn = rusqlite::Connection::open(self.db_path()).map_err(db_err)?;
         conn.busy_timeout(std::time::Duration::from_secs(15)).map_err(db_err)?;
         rusqlite::vtab::array::load_module(&conn).map_err(db_err)?;
-        Ok(WalletDb::from_connection(conn, MainNetwork, SystemClock, OsRng))
+        let mut db = WalletDb::from_connection(conn, MainNetwork, SystemClock, OsRng);
+        self.upgrade_once(&mut db)?;
+        Ok(db)
+    }
+
+    /// Brings the wallet file up to this engine's version, once per start of
+    /// Lock it (beta 15: the librustzcash NU8 releases add tables and columns).
+    /// One way: older versions can't open the file afterwards. None of the
+    /// upgrades since the first Windows beta need the recovery words; if one
+    /// ever does, the wallet says so instead of opening half-upgraded.
+    fn upgrade_once(&self, db: &mut Db) -> Result<()> {
+        use std::collections::HashSet;
+        use std::sync::{Mutex, OnceLock};
+        static DONE: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
+        let path = self.db_path();
+        let done = DONE.get_or_init(|| Mutex::new(HashSet::new()));
+        let mut done = done.lock().unwrap_or_else(|e| e.into_inner());
+        if done.contains(&path) {
+            return Ok(());
+        }
+        init_wallet_db(db, None).map_err(|e| {
+            Error::Database(format!("Lock it could not update the wallet file to this version: {e}"))
+        })?;
+        done.insert(path);
+        Ok(())
     }
 
     fn main_account(db: &Db) -> Result<AccountUuid> {
@@ -1604,6 +1628,36 @@ mod tests {
 
     use super::*;
     use crate::{new_phrase, phrase_to_seed};
+
+    /// Beta 15: a wallet file made by beta 14's engine (zcash_client_sqlite
+    /// 0.23, a throwaway test seed) opens, is upgraded once, and works. On
+    /// the Acer the first beta 15 build skipped the upgrade and every sync
+    /// failed with "no such column: a.pq_key_index" (17 Dec 2026).
+    #[test]
+    fn a_beta14_wallet_is_upgraded_when_it_opens() {
+        let dir = tempfile::tempdir().unwrap();
+        let wallet_dir = dir.path().join("wallet");
+        std::fs::create_dir_all(&wallet_dir).unwrap();
+        std::fs::copy(concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/beta14-wallet.db"), wallet_dir.join("wallet.db")).unwrap();
+        let wallet = Wallet::new(&wallet_dir);
+        let before = wallet.transparent_address().unwrap();
+        assert!(before.starts_with("t1"));
+        let db = wallet.db().unwrap();
+        let account = wallet.account(&db).unwrap();
+        // The query from the Acer's error.
+        db.get_transparent_receivers(account, true, true).unwrap();
+        drop(db);
+        wallet.balance().unwrap();
+        let conn = rusqlite::Connection::open(wallet_dir.join("wallet.db")).unwrap();
+        let has_column: bool = conn
+            .prepare("SELECT 1 FROM pragma_table_info('addresses') WHERE name = 'pq_key_index'")
+            .unwrap()
+            .exists([])
+            .unwrap();
+        assert!(has_column, "the upgrade added the NU8 columns");
+        // Opening again (a later start) is fine too, and the address stays.
+        assert_eq!(Wallet::new(&wallet_dir).transparent_address().unwrap(), before);
+    }
 
     fn fresh() -> (tempfile::TempDir, Wallet, Seed) {
         let dir = tempfile::tempdir().unwrap();
