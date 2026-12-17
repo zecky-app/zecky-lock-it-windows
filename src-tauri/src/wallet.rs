@@ -317,7 +317,11 @@ fn choose_server(app: &AppHandle, wallet: &Wallet) -> (Server, Option<String>) {
         let note = gateway.ensure(app).err();
         return (chosen, note);
     }
-    gateway.stop();
+    // While "Send over Tor" is on the gateway stays: payments and prices go
+    // through it (beta 15), so a sync round must not stop it mid-payment.
+    if !load_settings(app).tor {
+        gateway.stop();
+    }
     // "Your own node (Go Max)" chosen by hand: while the node can't serve
     // the wallet, Lock it reads from the default public server and says so.
     let fallback = if matches!(chosen, Server::OwnNode { .. }) { Server::default_public() } else { chosen.clone() };
@@ -1215,7 +1219,15 @@ pub struct Sent {
 pub(crate) async fn broadcast(app: &AppHandle, slot: &WalletSlot, signed: SignedPayment, over_tor: bool) -> CommandResult<Sent> {
     let wallet = wallet(app)?;
     let server = reading_server(app, &wallet);
+    // Over Tor: Lock it's Tor (arti.exe) carries the payment (beta 15). If it
+    // can't start, nothing is sent, and the payment waits to be tried again.
+    let gateway_app = app.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
+        if over_tor {
+            if let Err(why) = gateway_app.state::<crate::onion_gateway::OnionGateway>().ensure(&gateway_app) {
+                return (signed, Err((0, lockit_wallet::Error::Tor(why))));
+            }
+        }
         let outcome = runtime().block_on(wallet.broadcast(&signed, &server, over_tor));
         (signed, outcome)
     })
@@ -1580,7 +1592,7 @@ pub fn price_last(app: AppHandle) -> Option<PriceView> {
 pub async fn price_get(app: AppHandle, currency: String) -> CommandResult<Option<PriceView>> {
     use lockit_wallet::price::{self, Source};
     let over_tor = load_settings(&app).tor;
-    let wallet = wallet(&app)?;
+    let gateway_app = app.clone();
     let path = data_dir(&app)?.join(PRICE_FILE);
     let accepted = tauri::async_runtime::spawn_blocking(move || -> Option<price::Accepted> {
         let now = now();
@@ -1599,16 +1611,20 @@ pub async fn price_get(app: AppHandle, currency: String) -> CommandResult<Option
             (seed % n.max(1) as u64) as usize
         };
         let order = price::pick(&currency, &|s| skipped.contains(&s), &mut random);
-        let tor = if over_tor { runtime().block_on(wallet.price_tor()).ok() } else { None };
-        if over_tor && tor.is_none() {
-            return None; // Never in the clear by itself.
+        // Over Tor: through Lock it's Tor (arti.exe), each source on a
+        // circuit of its own (a SOCKS login per request). Never in the clear
+        // by itself: no Tor, no price this round.
+        if over_tor && gateway_app.state::<crate::onion_gateway::OnionGateway>().ensure(&gateway_app).is_err() {
+            return None;
         }
-        let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(20)).build();
         let mut ask = |source: Source| -> Option<std::collections::HashMap<String, f64>> {
-            let json = match &tor {
-                Some(tor) => runtime().block_on(tor.get_json(source.url())).ok()?,
-                None => agent.get(source.url()).call().ok()?.into_json::<serde_json::Value>().ok()?,
-            };
+            let mut agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(if over_tor { 60 } else { 20 }));
+            if over_tor {
+                let login = lockit_wallet::fresh_isolation("price");
+                let proxy = ureq::Proxy::new(format!("socks5://{login}:x@127.0.0.1:{}", crate::onion_gateway::SOCKS_PORT)).ok()?;
+                agent = agent.proxy(proxy);
+            }
+            let json = agent.build().get(source.url()).call().ok()?.into_json::<serde_json::Value>().ok()?;
             source.rates(&json)
         };
         let (found, refused) = price::round(&currency, &order, &mut ask);
@@ -1714,7 +1730,7 @@ pub async fn settings_set_server(app: AppHandle, slot: State<'_, WalletSlot>, ho
                 Err(_) if new_label.contains(".onion") => " (no answer over Tor within 150 seconds)".to_owned(),
                 _ => String::new(),
             };
-            if !chosen_server(&app).is_onion() {
+            if !chosen_server(&app).is_onion() && !load_settings(&app).tor {
                 app.state::<crate::onion_gateway::OnionGateway>().stop();
             }
             nudge(&slot);

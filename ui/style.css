@@ -521,6 +521,13 @@ select.input { appearance: auto; }
 .activity .amount { grid-row: span 2; align-self: center; font: 500 16px var(--serif); }
 .activity .in { color: var(--gold); }
 .activity .empty { display: block; color: var(--muted); text-align: center; }
+.activity li.tappable { cursor: pointer; }
+.activity li.tappable:hover, .activity li.tappable:focus-visible { border-color: var(--gold); outline: none; }
+.activity-details { grid-column: 1 / -1; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; font-size: 12px; cursor: default; }
+.activity-details .detail-row { display: flex; justify-content: space-between; gap: 12px; }
+.activity-details .detail-row span:first-child, .activity-details .detail-label { color: var(--muted); }
+.activity-details .txid { overflow-wrap: anywhere; user-select: text; font-size: 12px; }
+.activity-details .copy-txid { align-self: flex-start; background: none; border: 1px solid var(--gold); border-radius: 8px; color: var(--gold); cursor: pointer; font-size: 12px; padding: 5px 10px; }
 
 /* Go Max */
 .node-ring { position: relative; width: 170px; height: 170px; margin: 0 auto; flex: none; }

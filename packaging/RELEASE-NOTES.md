@@ -23,8 +23,8 @@ older, Go Max updates its database on its first start (a few minutes, no new syn
 SHA-256 (the same as in `SHA256SUMS.txt`):
 
 ```
-afc5d7894cb9fb58e7b0b409a1424ed30694037f8b7882d8923bc15a09e50fed  ZeckyLockIt-0.1.0-beta.15-setup.exe
-8dde4197dbfa633a26af6b2b96e80f1dec47d9bc8ae04b4b4c066d4a25dabeb0  ZeckyLockIt-0.1.0-beta.15-portable.zip
+45f583e1d868ea7ddd7020609e1bb25734767e882f1bfa8aa0d69f26af099546  ZeckyLockIt-0.1.0-beta.15-setup.exe
+135f09fba3d876fe5ee525da2f17c859a8663775360f669a40a7bee793329202  ZeckyLockIt-0.1.0-beta.15-portable.zip
 ```
 
 Node programs inside (Lock it checks these before it starts them):
@@ -50,9 +50,14 @@ Needs Windows 10 (1903+) or 11, x64. Go Max needs about 30 GB free.
   rule in the new libraries). Usually a few minutes after Lock it is up to date.
 - The NU8 safety net now treats NU8 as known. A server still on the old upgrade past
   block 3,685,000, or an upgrade Lock it doesn't know, stops syncing to stay safe.
-- Tor inside Lock it moves to Arti 0.44 (one Tor version in the app). Lock it now starts
-  one Tor client per run and gives sending, prices and the NU8 check each their own
-  circuits from it, as Lock it for Mac does (a test build hung on "Connecting over Tor").
+- Sending over Tor now goes through the Tor program Lock it ships (node\arti.exe, Arti
+  2.8.0), each server on a circuit of its own; prices over Tor too. The Tor inside the
+  new Zcash libraries (Arti 0.44) stalls on Windows ("Connecting over Tor" never ended
+  in a test build), while Lock it for Mac uses it without trouble.
+- Activity: tap a payment to see its status, block, date, fee and transaction ID, with a
+  button to copy the ID.
+- Known: with "Send over Tor" off, a payment goes to Go Max, and in a test your own node
+  accepted it but did not pass it on to the network. Keep "Send over Tor" on (the default).
 - Go Max is unchanged: Zakura 1.10.0 and Zaino 0.12.0 with zaino-patches 0001-0004.
 
 ## What's new in beta 14 (bug fix: Go Max through NU8)

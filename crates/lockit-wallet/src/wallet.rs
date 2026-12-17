@@ -1149,16 +1149,6 @@ impl Wallet {
         Ok(accepted_by)
     }
 
-    /// A Tor client for one round of price requests (docs/PRICE.md).
-    pub async fn price_tor(&self) -> Result<net::PriceTor> {
-        net::PriceTor::connect(&self.tor_dir()).await
-    }
-
-    /// The price of 1 ZEC, over Tor (see `net::price_over_tor`).
-    pub async fn price_over_tor(&self) -> Result<std::collections::HashMap<String, f64>> {
-        net::price_over_tor(&self.tor_dir()).await
-    }
-
     /// The text memo of each payment of this wallet (txid as explorers
     /// show it), for the CSV file: received ones, and those it sent to
     /// others (not its own change). Empty and binary memos are left out.

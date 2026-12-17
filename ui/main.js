@@ -1979,8 +1979,24 @@ function renderActivity() {
     when.textContent = tex + (item.expired ? "Did not go through; nothing left the lock"
       : item.height ? `${new Date((item.time || 0) * 1000).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })} · block ${numbers.format(item.height)}`
       : "Waiting for a block");
-    line.title = item.txid;
     line.append(what, amount, when);
+    // Tap a payment: its details, with the transaction ID to copy (as on
+    // Lock it Mac's Activity). Tap again to close.
+    line.classList.add("tappable");
+    line.tabIndex = 0;
+    line.setAttribute("role", "button");
+    line.setAttribute("aria-expanded", "false");
+    const details = activityDetails(item);
+    details.hidden = true;
+    const toggle = (event) => {
+      if (event.target.closest("button, .paid-lines")) return;
+      details.hidden = !details.hidden;
+      line.setAttribute("aria-expanded", String(!details.hidden));
+    };
+    line.addEventListener("click", toggle);
+    line.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") { event.preventDefault(); toggle(event); }
+    });
     // A payment to several recipients: "N recipients · Show" opens to each
     // (their order may differ: shielded outputs are shuffled on purpose).
     if (item.recipients > 1 && item.change < 0) {
@@ -2013,8 +2029,56 @@ function renderActivity() {
       });
       line.append(show, lines);
     }
+    line.append(details);
     list.append(line);
   }
+}
+
+/// The details under a tapped Activity line: status, block, date, fee and
+/// the transaction ID with a Copy button.
+function activityDetails(item) {
+  const box = document.createElement("div");
+  box.className = "activity-details";
+  const rows = [
+    ["Status", item.expired ? "Did not go through (expired)" : item.height ? "Confirmed" : "Waiting for a block"],
+  ];
+  if (item.height) {
+    rows.push(["Block", numbers.format(item.height)]);
+    if (item.time) rows.push(["Date", new Date(item.time * 1000).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })]);
+  }
+  if (item.change < 0 && item.fee != null) rows.push(["Network fee", prefs.hidden ? HIDDEN : exact(item.fee)]);
+  for (const [label, value] of rows) {
+    const row = document.createElement("div");
+    row.className = "detail-row";
+    const l = document.createElement("span");
+    l.textContent = label;
+    const v = document.createElement("span");
+    v.textContent = value;
+    row.append(l, v);
+    box.append(row);
+  }
+  const idLabel = document.createElement("div");
+  idLabel.className = "detail-label";
+  idLabel.textContent = "Transaction ID";
+  const id = document.createElement("div");
+  id.className = "txid mono";
+  id.textContent = item.txid;
+  const copy = document.createElement("button");
+  copy.type = "button";
+  copy.className = "copy-txid";
+  copy.textContent = "Copy transaction ID";
+  copy.addEventListener("click", async (event) => {
+    event.stopPropagation();
+    try {
+      await navigator.clipboard.writeText(item.txid);
+      copy.textContent = "Copied";
+    } catch {
+      copy.textContent = "Select the ID and copy it by hand";
+    }
+    setTimeout(() => { copy.textContent = "Copy transaction ID"; }, 2500);
+  });
+  box.append(idLabel, id, copy);
+  return box;
 }
 
 $("open-activity").addEventListener("click", () => { renderActivity(); openSheet("activity"); });

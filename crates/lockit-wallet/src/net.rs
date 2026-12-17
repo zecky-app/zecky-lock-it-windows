@@ -15,7 +15,6 @@ use zcash_client_backend::{
     proto::service::{
         compact_tx_streamer_client::CompactTxStreamerClient, BlockId, ChainSpec, RawTransaction, TreeState,
     },
-    tor,
 };
 
 use crate::{Error, Result};
@@ -86,20 +85,53 @@ fn onion_gateway() -> u16 {
 }
 
 /// Opens a TCP stream to `host:port` through the SOCKS5 gateway on
-/// 127.0.0.1:`gateway` (no authentication; the name is resolved by Tor).
+/// 127.0.0.1:`gateway`; the name is resolved by Tor. With `isolation`, the
+/// stream logs in with that name: Tor puts streams with different logins on
+/// different circuits (Arti's default, as Tor Browser does per site).
 pub(crate) async fn socks5_connect(gateway: u16, host: &str, port: u16) -> std::io::Result<tokio::net::TcpStream> {
+    socks5_connect_as(gateway, host, port, None).await
+}
+
+pub(crate) async fn socks5_connect_as(
+    gateway: u16,
+    host: &str,
+    port: u16,
+    isolation: Option<&str>,
+) -> std::io::Result<tokio::net::TcpStream> {
     use std::io::{Error as IoError, ErrorKind};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    let fail = |what: &str| IoError::new(ErrorKind::Other, format!("the onion gateway {what}"));
+    let fail = |what: &str| IoError::new(ErrorKind::Other, format!("Lock it's Tor {what}"));
     if host.is_empty() || host.len() > 255 {
         return Err(IoError::new(ErrorKind::InvalidInput, "server name too long"));
     }
     let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", gateway)).await?;
-    stream.write_all(&[5, 1, 0]).await?;
-    let mut reply = [0u8; 2];
-    stream.read_exact(&mut reply).await?;
-    if reply != [5, 0] {
-        return Err(fail("refused the greeting"));
+    match isolation {
+        None => {
+            stream.write_all(&[5, 1, 0]).await?;
+            let mut reply = [0u8; 2];
+            stream.read_exact(&mut reply).await?;
+            if reply != [5, 0] {
+                return Err(fail("refused the greeting"));
+            }
+        }
+        Some(name) => {
+            let name = &name.as_bytes()[..name.len().min(255)];
+            stream.write_all(&[5, 1, 2]).await?;
+            let mut reply = [0u8; 2];
+            stream.read_exact(&mut reply).await?;
+            if reply != [5, 2] {
+                return Err(fail("refused the login"));
+            }
+            let mut login = vec![1, name.len() as u8];
+            login.extend_from_slice(name);
+            login.extend_from_slice(&[1, b'x']);
+            stream.write_all(&login).await?;
+            let mut status = [0u8; 2];
+            stream.read_exact(&mut status).await?;
+            if status[1] != 0 {
+                return Err(fail("refused the login"));
+            }
+        }
     }
     let mut request = vec![5, 1, 0, 3, host.len() as u8];
     request.extend_from_slice(host.as_bytes());
@@ -119,7 +151,7 @@ pub(crate) async fn socks5_connect(gateway: u16, host: &str, port: u16) -> std::
             6 => "timed out",
             _ => "could not connect",
         };
-        return Err(fail(&format!("could not reach the onion server ({why})")));
+        return Err(fail(&format!("could not reach {host} ({why})")));
     }
     // Skip the bound address in the reply.
     let skip = match head[3] {
@@ -217,6 +249,45 @@ impl Server {
     }
 }
 
+/// A name for one Tor circuit: every call gives a new one.
+pub fn fresh_isolation(purpose: &str) -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, Ordering::SeqCst);
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    format!("zecky-{purpose}-{nanos:x}-{n}")
+}
+
+/// A public server (TLS on port 443) over Lock it's Tor (`arti.exe`, the
+/// gateway), on a circuit of its own. Beta 15: the Tor inside the NU8
+/// libraries (Arti 0.44) stalls on Windows, so Lock it for Windows sends
+/// through the Arti it ships (2.8.0), as it reads onion servers.
+pub(crate) async fn tor_client(host: &str, purpose: &str) -> Result<CompactTxStreamerClient<Channel>> {
+    let gateway = onion_gateway();
+    if gateway == 0 {
+        return Err(Error::Tor("Lock it's Tor is not running".into()));
+    }
+    let uri: Uri = format!("https://{host}:443").parse().map_err(|e| Error::Tor(format!("{e}")))?;
+    let endpoint = Endpoint::from(uri)
+        .connect_timeout(Duration::from_secs(120))
+        .http2_keep_alive_interval(Duration::from_secs(30))
+        .keep_alive_timeout(Duration::from_secs(20))
+        .tls_config(ClientTlsConfig::new().with_webpki_roots())
+        .map_err(|e| Error::Tor(e.to_string()))?;
+    let isolation = fresh_isolation(purpose);
+    let target = host.to_owned();
+    let connector = tower::service_fn(move |_: Uri| {
+        let target = target.clone();
+        let isolation = isolation.clone();
+        async move { socks5_connect_as(gateway, &target, 443, Some(&isolation)).await.map(hyper_util::rt::TokioIo::new) }
+    });
+    let channel = endpoint
+        .connect_with_connector(connector)
+        .await
+        .map_err(|e| Error::Tor(format!("{host}: {}", error_chain(&e))))?;
+    Ok(CompactTxStreamerClient::new(channel).max_decoding_message_size(64 * 1024 * 1024))
+}
+
 /// An error with its causes, so "transport error" says why.
 fn error_chain(error: &dyn std::error::Error) -> String {
     let mut text = error.to_string();
@@ -297,7 +368,7 @@ pub(crate) async fn submit(raw: &[u8], reading_from: &Server, over_tor: bool, to
         return Ok(vec![reading_from.label()]);
     }
 
-    let tor = shared_tor(tor_dir).await?;
+    let _ = tor_dir;
 
     // The public server being read from (if not your own node), then the built-in ones.
     let mut hosts: Vec<String> = Vec::new();
@@ -314,14 +385,9 @@ pub(crate) async fn submit(raw: &[u8], reading_from: &Server, over_tor: bool, to
     hosts.truncate(2);
 
     let attempts = hosts.iter().map(|host| {
-        let circuit = tor.isolated_client();
         let host = host.clone();
         async move {
-            let uri: Uri = format!("https://{host}:443").parse().map_err(|e| Error::Tor(format!("{e}")))?;
-            let mut client = circuit
-                .connect_to_lightwalletd(uri, false)
-                .await
-                .map_err(|e| Error::Tor(format!("{host}: {e}")))?;
+            let mut client = tor_client(&host, "send").await?;
             submit_to(&mut client, raw, &host).await.map(|()| host)
         }
     });
@@ -339,46 +405,19 @@ pub(crate) async fn submit(raw: &[u8], reading_from: &Server, over_tor: bool, to
     Ok(accepted)
 }
 
-/// One Tor client per Tor folder for as long as Lock it runs, as on Lock it
-/// Mac (its engine's TorRuntime): sending, prices and the NU8 check each take
-/// their own isolated circuits from it. Beta 15 (Arti 0.44): starting a new
-/// Tor client in a folder another one already used hung the sending screen on
-/// the Acer (17 Dec 2026); with one client per folder that cannot happen.
-/// A failed start is not kept, so the next job tries again.
-async fn shared_tor(tor_dir: &Path) -> Result<tor::Client> {
-    use std::{collections::HashMap, path::PathBuf, sync::OnceLock};
-    static SHARED: OnceLock<tokio::sync::Mutex<HashMap<PathBuf, tor::Client>>> = OnceLock::new();
-    std::fs::create_dir_all(tor_dir).map_err(|e| Error::Tor(e.to_string()))?;
-    let start = async {
-        // Held while Tor starts, so a second job waits for this start instead
-        // of opening the folder a second time.
-        let mut clients = SHARED.get_or_init(Default::default).lock().await;
-        if let Some(client) = clients.get(tor_dir) {
-            return Ok(client.clone());
-        }
-        let client = tor::Client::create(tor_dir, |_| {}).await.map_err(|e| Error::Tor(e.to_string()))?;
-        clients.insert(tor_dir.to_path_buf(), client.clone());
-        Ok(client)
-    };
-    tokio::time::timeout(TOR_PATIENCE, start)
-        .await
-        .map_err(|_| Error::Tor("Tor did not connect within 3 minutes".into()))?
-}
-
 /// NU8 Phase 1: what each quorum server says about the next upgrade, each
 /// over its own Tor circuit. Nothing is stored.
 pub(crate) async fn upgrade_claims(tor_dir: &Path) -> Vec<(&'static str, crate::nu8::Said)> {
     use crate::nu8::{said, Said, QUORUM};
     let none = || QUORUM.iter().map(|(_, who)| (*who, Said::NoAnswer)).collect::<Vec<_>>();
-    let Ok(tor) = shared_tor(tor_dir).await else {
+    let _ = tor_dir;
+    if onion_gateway() == 0 {
         return none();
-    };
+    }
     let asks = QUORUM.iter().map(|(host, who)| {
-        let circuit = tor.isolated_client();
         async move {
             let answer = async {
-                let uri: Uri = format!("https://{host}:443").parse().ok()?;
-                let mut client = circuit.connect_to_lightwalletd(uri, false).await.ok()?;
+                let mut client = tor_client(host, "nu8").await.ok()?;
                 let info = client.get_lightd_info(zcash_client_backend::proto::service::Empty {}).await.ok()?.into_inner();
                 Some(said(&info.upgrade_name, info.upgrade_height))
             };
@@ -389,47 +428,7 @@ pub(crate) async fn upgrade_claims(tor_dir: &Path) -> Vec<(&'static str, crate::
     futures_util::future::join_all(asks).await
 }
 
-/// The price of 1 ZEC (USD, EUR, BTC) from CoinGecko, over Tor: used while
-/// Tor sending is on, so the price service does not see this PC's internet
-/// address either (Lock it Mac, 22 Nov 2026). Never falls back to a direct
-/// connection: if Tor does not answer, there is no price for now.
-pub(crate) async fn price_over_tor(tor_dir: &Path) -> Result<std::collections::HashMap<String, f64>> {
-    let tor = shared_tor(tor_dir).await?;
-    let uri: Uri = PRICE_URL.parse().map_err(|e| Error::Tor(format!("{e}")))?;
-    let response = tokio::time::timeout(
-        Duration::from_secs(60),
-        tor.isolated_client().http_get_json::<serde_json::Value>(uri, |b| b, 1, |_| None),
-    )
-    .await
-    .map_err(|_| Error::Tor("the price did not come within a minute".into()))?
-    .map_err(|e| Error::Tor(e.to_string()))?;
-    rates_from(response.body())
-}
 
-/// A Tor handle for price requests (docs/PRICE.md), from the one shared
-/// client; every request gets its own isolated circuit, so two sources in a
-/// round do not share an exit, nor an exit with wallet traffic.
-pub struct PriceTor(tor::Client);
-
-impl PriceTor {
-    /// Connects (at most 3 minutes).
-    pub async fn connect(tor_dir: &Path) -> Result<Self> {
-        Ok(Self(shared_tor(tor_dir).await?))
-    }
-
-    /// One JSON answer, on a circuit of its own (at most a minute).
-    pub async fn get_json(&self, url: &str) -> Result<serde_json::Value> {
-        let uri: Uri = url.parse().map_err(|e| Error::Tor(format!("{e}")))?;
-        let response = tokio::time::timeout(
-            Duration::from_secs(60),
-            self.0.isolated_client().http_get_json::<serde_json::Value>(uri, |b| b, 1, |_| None),
-        )
-        .await
-        .map_err(|_| Error::Tor("no answer within a minute".into()))?
-        .map_err(|e| Error::Tor(e.to_string()))?;
-        Ok(response.into_body())
-    }
-}
 
 /// Where the price comes from, the same request as Lock it Mac.
 pub const PRICE_URL: &str = "https://api.coingecko.com/api/v3/simple/price?ids=zcash&vs_currencies=usd,eur,btc";
