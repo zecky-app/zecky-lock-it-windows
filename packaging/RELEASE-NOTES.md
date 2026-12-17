@@ -1,18 +1,20 @@
-# Zecky Lock it for Windows 0.1.0 beta 14
+# Zecky Lock it for Windows 0.1.0 beta 15
 
 A calm, self-custody Zcash wallet for Windows, with Go Max: your own pruned Zcash
 node, optional, on your PC. Free and open source (Apache-2.0).
 **Beta: use small amounts only (under 0.1 ZEC).**
 
-Install it over beta 13 or older: your wallet and Go Max's data stay. From beta 11 or
+Install it over beta 14 or older: your wallet and Go Max's data stay. **Back up your
+wallet first** (see below): on its first start beta 15 upgrades the wallet file, and
+older versions can't open it afterwards. From beta 11 or
 older, Go Max updates its database on its first start (a few minutes, no new sync).
 
 ## Downloads
 
 | File | What |
 |---|---|
-| `ZeckyLockIt-0.1.0-beta.14-setup.exe` | Installer. Per-user, no admin rights needed. |
-| `ZeckyLockIt-0.1.0-beta.14-portable.zip` | The same app as a folder: unzip and run `Zecky Lock it.exe`. |
+| `ZeckyLockIt-0.1.0-beta.15-setup.exe` | Installer. Per-user, no admin rights needed. |
+| `ZeckyLockIt-0.1.0-beta.15-portable.zip` | The same app as a folder: unzip and run `Zecky Lock it.exe`. |
 | `SHA256SUMS.txt`, `SHA256SUMS.txt.asc` | Checksums, and my signature on them. |
 | `zecky-release-key.asc` | My public signing key. Fingerprint: `5FAF 9FC6 6F04 5B5F 7148 4960 77EB 552B C4BF DDD8`. |
 
@@ -21,8 +23,8 @@ older, Go Max updates its database on its first start (a few minutes, no new syn
 SHA-256 (the same as in `SHA256SUMS.txt`):
 
 ```
-be4f2cd449e84137fa6ab144fcc14602102d6a74cfe7017516d2ef89396643bd  ZeckyLockIt-0.1.0-beta.14-setup.exe
-d368e41f101f9e62b19df06bafe9893897ce75dd9f1b7e282563164715137222  ZeckyLockIt-0.1.0-beta.14-portable.zip
+458c8b32589ba483aa19641fe4f11d57d8b619bddb84639dc80051fd1781ac82  ZeckyLockIt-0.1.0-beta.15-setup.exe
+c67638f1b4c2fc63702812c2d7f30e9080b002e6e123744572546db801f37472  ZeckyLockIt-0.1.0-beta.15-portable.zip
 ```
 
 Node programs inside (Lock it checks these before it starts them):
@@ -34,6 +36,22 @@ Node programs inside (Lock it checks these before it starts them):
 ```
 
 Needs Windows 10 (1903+) or 11, x64. Go Max needs about 30 GB free.
+
+## What's new in beta 15 (bug fix: sending after NU8)
+
+- Sending works again. Lock it's engine is on the official NU8 releases of the Zcash
+  libraries (zcash_client_backend 0.26.0, zcash_client_sqlite 0.24.0, zcash_protocol
+  0.12.1), the same as Lock it for Mac.
+- **One-way wallet upgrade.** On its first start beta 15 upgrades the wallet file; beta
+  14 and older can't open it afterwards. Before installing, copy the folder
+  `%LOCALAPPDATA%\app.zecky.lockit\wallet` somewhere safe (not `go-max`: that is the
+  node, about 30 GB). Your recovery words restore the wallet in any case.
+- A received payment can be sent on once the blocks up to it are checked (a stricter
+  rule in the new libraries). Usually a few minutes after Lock it is up to date.
+- The NU8 safety net now treats NU8 as known. A server still on the old upgrade past
+  block 3,685,000, or an upgrade Lock it doesn't know, stops syncing to stay safe.
+- Tor inside Lock it moves to Arti 0.44 (one Tor version in the app).
+- Go Max is unchanged: Zakura 1.10.0 and Zaino 0.12.0 with zaino-patches 0001-0004.
 
 ## What's new in beta 14 (bug fix: Go Max through NU8)
 

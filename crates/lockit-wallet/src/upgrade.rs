@@ -1,4 +1,6 @@
-//! The NU8 safety net.
+//! The NU8 safety net. Since beta 15 the engine knows NU8 (librustzcash's
+//! NU8 releases), so NU8 is checked like any upgrade; the pause below only
+//! applies to an engine built on libraries before NU8.
 //!
 //! Every sync round compares the server's consensus branch with the one this
 //! engine expects at the server's tip. When the network has moved on to NU8
@@ -62,18 +64,31 @@ pub fn parse_branch(text: &str) -> Option<u32> {
     u32::from_str_radix(hex, 16).ok()
 }
 
+/// Whether this engine's libraries know NU8 (zcash_protocol 0.12 and later:
+/// NU8 at block 3,685,000 on Mainnet). Then NU8 is an upgrade like any other.
+pub fn engine_knows_nu8() -> bool {
+    u32::from(BranchId::for_height(&MainNetwork, BlockHeight::from_u32(NU8_MAINNET_HEIGHT))) == NU8_BRANCH_ID
+}
+
 /// Compares the server's branch at its tip with this engine's.
 pub fn judge(server_branch: u32, server_tip: u32) -> BranchCheck {
     let ours = BranchId::for_height(&MainNetwork, BlockHeight::from_u32(server_tip));
     let ours_id = u32::from(ours);
-    if server_branch == ours_id && server_tip >= NU8_MAINNET_HEIGHT && ours == newest_known() {
-        // The server says NU7 where NU8 is active: trust the height.
-        BranchCheck::UpgradeAhead
-    } else if server_branch == ours_id {
+    if !engine_knows_nu8() {
+        // An engine before NU8 (up to beta 14): NU8 keeps syncing, pauses sending.
+        if server_branch == ours_id && server_tip >= NU8_MAINNET_HEIGHT && ours == newest_known() {
+            // The server says NU7 where NU8 is active: trust the height.
+            return BranchCheck::UpgradeAhead;
+        }
+        if server_branch == NU8_BRANCH_ID && ours == newest_known() {
+            return BranchCheck::UpgradeAhead;
+        }
+    }
+    if server_branch == ours_id {
         BranchCheck::Match
-    } else if server_branch == NU8_BRANCH_ID && ours == newest_known() {
-        BranchCheck::UpgradeAhead
     } else {
+        // Any other branch, including a server still on NU7 past NU8's
+        // height: stop syncing from it.
         BranchCheck::Mismatch { server: server_branch, ours: ours_id }
     }
 }
@@ -113,24 +128,37 @@ mod tests {
     }
 
     #[test]
-    fn the_engine_knows_nu7_as_its_newest_upgrade() {
-        assert_eq!(newest_known(), BranchId::Nu7);
-        assert_eq!(u32::from(BranchId::Nu7), NU7);
+    fn the_engine_knows_nu8_as_its_newest_upgrade() {
+        assert!(engine_knows_nu8());
+        assert_eq!(newest_known(), BranchId::Nu8);
+        assert_eq!(u32::from(BranchId::Nu8), NU8_BRANCH_ID);
+        assert_eq!(u32::from(BranchId::for_height(&MainNetwork, BlockHeight::from_u32(NU8_MAINNET_HEIGHT - 1))), NU7);
     }
 
     #[test]
-    fn matching_branches_sync_and_send_as_now() {
-        assert_eq!(judge(NU7, TIP), BranchCheck::Match);
+    fn matching_branches_sync_and_send() {
+        assert_eq!(judge(NU7, TIP), BranchCheck::Match, "before NU8: NU7");
+        assert_eq!(judge(NU8_BRANCH_ID, NU8_MAINNET_HEIGHT), BranchCheck::Match, "NU8 from its block");
+        assert_eq!(judge(NU8_BRANCH_ID, 3_687_173), BranchCheck::Match);
     }
 
     #[test]
-    fn nu8_after_nu7_keeps_syncing_and_pauses_sending() {
-        assert_eq!(judge(NU8_BRANCH_ID, TIP), BranchCheck::UpgradeAhead);
+    fn nu8_no_longer_pauses_sending() {
+        for (branch, tip) in [(NU8_BRANCH_ID, 3_690_000), (NU7, TIP)] {
+            apply(&judge(branch, tip)).unwrap();
+            assert!(!upgrade_ahead(), "branch {branch:08x} at {tip}");
+        }
     }
 
     #[test]
-    fn nu8_before_nu7_activation_is_a_mismatch() {
-        // Before NU7 (3,543,405) this engine expects an older branch: NU8 makes no sense there.
+    fn a_server_still_on_nu7_past_nu8_stops_syncing() {
+        assert_eq!(judge(NU7, NU8_MAINNET_HEIGHT - 1), BranchCheck::Match);
+        assert_eq!(judge(NU7, NU8_MAINNET_HEIGHT), BranchCheck::Mismatch { server: NU7, ours: NU8_BRANCH_ID });
+    }
+
+    #[test]
+    fn nu8_before_its_height_is_a_mismatch() {
+        assert_eq!(judge(NU8_BRANCH_ID, TIP), BranchCheck::Mismatch { server: NU8_BRANCH_ID, ours: NU7 });
         let before = 3_500_000;
         let ours = u32::from(BranchId::for_height(&MainNetwork, BlockHeight::from_u32(before)));
         assert_ne!(ours, NU7);
@@ -139,7 +167,7 @@ mod tests {
 
     #[test]
     fn any_other_branch_stops_syncing() {
-        assert!(matches!(judge(0xDEAD_BEEF, TIP), BranchCheck::Mismatch { .. }));
+        assert!(matches!(judge(0xDEAD_BEEF, 3_690_000), BranchCheck::Mismatch { .. }), "an upgrade after NU8 this engine doesn't know");
         assert!(matches!(judge(0xC8E7_1055, TIP), BranchCheck::Mismatch { .. }), "NU6 at a NU7 tip");
     }
 
@@ -152,12 +180,5 @@ mod tests {
         let stop = apply(&BranchCheck::Mismatch { server: 1, ours: NU7 }).unwrap_err();
         assert!(stop.contains("syncing stopped"), "{stop}");
         assert!(!upgrade_ahead(), "a mismatch does not set the flag");
-    }
-
-    #[test]
-    fn from_nu8s_height_a_server_still_on_nu7_does_not_count() {
-        assert_eq!(judge(NU7, NU8_MAINNET_HEIGHT - 1), BranchCheck::Match);
-        assert_eq!(judge(NU7, NU8_MAINNET_HEIGHT), BranchCheck::UpgradeAhead);
-        assert_eq!(judge(NU8_BRANCH_ID, NU8_MAINNET_HEIGHT + 10), BranchCheck::UpgradeAhead);
     }
 }

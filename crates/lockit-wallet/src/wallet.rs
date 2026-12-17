@@ -474,6 +474,7 @@ impl Wallet {
             return Ok((full, frames, size));
         }
         let redacted = Redactor::new(pczt)
+            .map_err(|e| other(format!("{e:?}")))?
             .redact_orchard_with(|mut r| {
                 r.redact_actions(|mut a| a.clear_spend_witness());
                 r.clear_zkproof();
@@ -494,7 +495,7 @@ impl Wallet {
         use pczt::roles::prover::Prover;
         let pczt = pczt::Pczt::parse(full).map_err(|e| other(format!("{e:?}")))?;
         let pk = zcash_primitives::transaction::builder::cached_orchard_proving_key(circuit_version(&pczt)?);
-        let mut prover = Prover::new(pczt);
+        let mut prover = Prover::new(pczt).map_err(|e| other(format!("{e:?}")))?;
         if prover.requires_sapling_proofs() {
             return Err(Error::Other("a signing device can't sign Sapling".into()));
         }
@@ -771,7 +772,7 @@ impl Wallet {
     /// locked in.
     pub fn transparent_address(&self) -> Result<String> {
         use zcash_client_backend::data_api::Account as _;
-        use zcash_transparent::keys::IncomingViewingKey as _;
+        use zcash_keys::keys::transparent::IncomingViewingKey as _;
         let db = self.db()?;
         let account = self.account(&db)?;
         let ufvk = db
@@ -818,6 +819,7 @@ impl Wallet {
             request,
             ConfirmationsPolicy::default(),
             &Default::default(),
+            zcash_client_backend::proposal::MaxTransactionSize::default(),
             None,
             None,
         )
@@ -851,6 +853,7 @@ impl Wallet {
             MaxSpendMode::MaxSpendable,
             ConfirmationsPolicy::default(),
             &LockedInputPolicy::Exclude,
+            zcash_client_backend::proposal::MaxTransactionSize::default(),
             None,
         )
         .map_err(|e| {
@@ -943,6 +946,7 @@ impl Wallet {
             request,
             ConfirmationsPolicy::default(),
             &Default::default(),
+            zcash_client_backend::proposal::MaxTransactionSize::default(),
             None,
             None,
         )
@@ -1003,6 +1007,7 @@ impl Wallet {
             MaxSpendMode::Everything,
             ConfirmationsPolicy::default(),
             &LockedInputPolicy::Exclude,
+            zcash_client_backend::proposal::MaxTransactionSize::default(),
             None,
         )
         .map_err(|e| {
@@ -1042,6 +1047,7 @@ impl Wallet {
             account,
             ConfirmationsPolicy::default(),
             CoinbaseFilter::AllTransparentOutputs,
+            zcash_client_backend::proposal::MaxTransactionSize::default(),
             None,
         )
         .map_err(|e| {
@@ -1913,6 +1919,7 @@ mod tests {
             .get_transparent_receivers(account, true, false)
             .unwrap()
             .into_keys()
+            .filter_map(|r| r.legacy().copied())
             .map(|a| zcash_keys::address::Address::Transparent(a).encode(&MainNetwork))
             .collect();
         assert!(watched.contains(&first), "the wallet must watch it for arrivals");

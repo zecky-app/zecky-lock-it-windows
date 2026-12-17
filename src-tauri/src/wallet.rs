@@ -970,7 +970,9 @@ fn pace(app: &AppHandle, slot: &WalletSlot, balance: &Balance) -> Pace {
 /// nothing is prepared, signed or sent (in memory only; clears by itself).
 pub(crate) fn nu8_pause(app: &AppHandle) -> CommandResult<()> {
     // By the server's branch, or by NU8's official height (whichever first).
-    let past_nu8 = network_heard(app) >= lockit_wallet::upgrade::NU8_MAINNET_HEIGHT;
+    // An engine that knows NU8 (beta 15 on) never pauses for it.
+    let past_nu8 = !lockit_wallet::upgrade::engine_knows_nu8()
+        && network_heard(app) >= lockit_wallet::upgrade::NU8_MAINNET_HEIGHT;
     if lockit_wallet::upgrade::upgrade_ahead() || past_nu8 {
         let height = app.state::<GoMaxSlot>().nu8_height().or(Some(lockit_wallet::upgrade::NU8_MAINNET_HEIGHT));
         return Err(problem(lockit_node::rules::words::nu8_sending_paused(height)));
