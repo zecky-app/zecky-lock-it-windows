@@ -23,8 +23,8 @@ older, Go Max updates its database on its first start (a few minutes, no new syn
 SHA-256 (the same as in `SHA256SUMS.txt`):
 
 ```
-46cc11b3466315e5981f58bfc294bbba2434871ba4cb60b21fe2df37adcb14b9  ZeckyLockIt-0.1.0-beta.15-setup.exe
-0d70dc8fb68421e242808c011bd5c9a74cf453b7fc40a34ec143ec0b96edfc99  ZeckyLockIt-0.1.0-beta.15-portable.zip
+afc5d7894cb9fb58e7b0b409a1424ed30694037f8b7882d8923bc15a09e50fed  ZeckyLockIt-0.1.0-beta.15-setup.exe
+8dde4197dbfa633a26af6b2b96e80f1dec47d9bc8ae04b4b4c066d4a25dabeb0  ZeckyLockIt-0.1.0-beta.15-portable.zip
 ```
 
 Node programs inside (Lock it checks these before it starts them):
@@ -50,7 +50,9 @@ Needs Windows 10 (1903+) or 11, x64. Go Max needs about 30 GB free.
   rule in the new libraries). Usually a few minutes after Lock it is up to date.
 - The NU8 safety net now treats NU8 as known. A server still on the old upgrade past
   block 3,685,000, or an upgrade Lock it doesn't know, stops syncing to stay safe.
-- Tor inside Lock it moves to Arti 0.44 (one Tor version in the app).
+- Tor inside Lock it moves to Arti 0.44 (one Tor version in the app). Lock it now starts
+  one Tor client per run and gives sending, prices and the NU8 check each their own
+  circuits from it, as Lock it for Mac does (a test build hung on "Connecting over Tor").
 - Go Max is unchanged: Zakura 1.10.0 and Zaino 0.12.0 with zaino-patches 0001-0004.
 
 ## What's new in beta 14 (bug fix: Go Max through NU8)

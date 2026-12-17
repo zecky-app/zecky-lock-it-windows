@@ -297,11 +297,7 @@ pub(crate) async fn submit(raw: &[u8], reading_from: &Server, over_tor: bool, to
         return Ok(vec![reading_from.label()]);
     }
 
-    std::fs::create_dir_all(tor_dir).map_err(|e| Error::Tor(e.to_string()))?;
-    let tor = tokio::time::timeout(TOR_PATIENCE, tor::Client::create(tor_dir, |_| {}))
-        .await
-        .map_err(|_| Error::Tor("Tor did not connect within 3 minutes".into()))?
-        .map_err(|e| Error::Tor(e.to_string()))?;
+    let tor = shared_tor(tor_dir).await?;
 
     // The public server being read from (if not your own node), then the built-in ones.
     let mut hosts: Vec<String> = Vec::new();
@@ -343,15 +339,38 @@ pub(crate) async fn submit(raw: &[u8], reading_from: &Server, over_tor: bool, to
     Ok(accepted)
 }
 
+/// One Tor client per Tor folder for as long as Lock it runs, as on Lock it
+/// Mac (its engine's TorRuntime): sending, prices and the NU8 check each take
+/// their own isolated circuits from it. Beta 15 (Arti 0.44): starting a new
+/// Tor client in a folder another one already used hung the sending screen on
+/// the Acer (17 Dec 2026); with one client per folder that cannot happen.
+/// A failed start is not kept, so the next job tries again.
+async fn shared_tor(tor_dir: &Path) -> Result<tor::Client> {
+    use std::{collections::HashMap, path::PathBuf, sync::OnceLock};
+    static SHARED: OnceLock<tokio::sync::Mutex<HashMap<PathBuf, tor::Client>>> = OnceLock::new();
+    std::fs::create_dir_all(tor_dir).map_err(|e| Error::Tor(e.to_string()))?;
+    let start = async {
+        // Held while Tor starts, so a second job waits for this start instead
+        // of opening the folder a second time.
+        let mut clients = SHARED.get_or_init(Default::default).lock().await;
+        if let Some(client) = clients.get(tor_dir) {
+            return Ok(client.clone());
+        }
+        let client = tor::Client::create(tor_dir, |_| {}).await.map_err(|e| Error::Tor(e.to_string()))?;
+        clients.insert(tor_dir.to_path_buf(), client.clone());
+        Ok(client)
+    };
+    tokio::time::timeout(TOR_PATIENCE, start)
+        .await
+        .map_err(|_| Error::Tor("Tor did not connect within 3 minutes".into()))?
+}
+
 /// NU8 Phase 1: what each quorum server says about the next upgrade, each
 /// over its own Tor circuit. Nothing is stored.
 pub(crate) async fn upgrade_claims(tor_dir: &Path) -> Vec<(&'static str, crate::nu8::Said)> {
     use crate::nu8::{said, Said, QUORUM};
     let none = || QUORUM.iter().map(|(_, who)| (*who, Said::NoAnswer)).collect::<Vec<_>>();
-    if std::fs::create_dir_all(tor_dir).is_err() {
-        return none();
-    }
-    let Ok(Ok(tor)) = tokio::time::timeout(TOR_PATIENCE, tor::Client::create(tor_dir, |_| {})).await else {
+    let Ok(tor) = shared_tor(tor_dir).await else {
         return none();
     };
     let asks = QUORUM.iter().map(|(host, who)| {
@@ -375,11 +394,7 @@ pub(crate) async fn upgrade_claims(tor_dir: &Path) -> Vec<(&'static str, crate::
 /// address either (Lock it Mac, 22 Nov 2026). Never falls back to a direct
 /// connection: if Tor does not answer, there is no price for now.
 pub(crate) async fn price_over_tor(tor_dir: &Path) -> Result<std::collections::HashMap<String, f64>> {
-    std::fs::create_dir_all(tor_dir).map_err(|e| Error::Tor(e.to_string()))?;
-    let tor = tokio::time::timeout(TOR_PATIENCE, tor::Client::create(tor_dir, |_| {}))
-        .await
-        .map_err(|_| Error::Tor("Tor did not connect within 3 minutes".into()))?
-        .map_err(|e| Error::Tor(e.to_string()))?;
+    let tor = shared_tor(tor_dir).await?;
     let uri: Uri = PRICE_URL.parse().map_err(|e| Error::Tor(format!("{e}")))?;
     let response = tokio::time::timeout(
         Duration::from_secs(60),
@@ -391,20 +406,15 @@ pub(crate) async fn price_over_tor(tor_dir: &Path) -> Result<std::collections::H
     rates_from(response.body())
 }
 
-/// A Tor client for price requests (docs/PRICE.md): made once per round,
-/// apart from wallet traffic; every request gets its own isolated circuit,
-/// so two sources in a round do not share an exit.
+/// A Tor handle for price requests (docs/PRICE.md), from the one shared
+/// client; every request gets its own isolated circuit, so two sources in a
+/// round do not share an exit, nor an exit with wallet traffic.
 pub struct PriceTor(tor::Client);
 
 impl PriceTor {
     /// Connects (at most 3 minutes).
     pub async fn connect(tor_dir: &Path) -> Result<Self> {
-        std::fs::create_dir_all(tor_dir).map_err(|e| Error::Tor(e.to_string()))?;
-        let tor = tokio::time::timeout(TOR_PATIENCE, tor::Client::create(tor_dir, |_| {}))
-            .await
-            .map_err(|_| Error::Tor("Tor did not connect within 3 minutes".into()))?
-            .map_err(|e| Error::Tor(e.to_string()))?;
-        Ok(Self(tor))
+        Ok(Self(shared_tor(tor_dir).await?))
     }
 
     /// One JSON answer, on a circuit of its own (at most a minute).
