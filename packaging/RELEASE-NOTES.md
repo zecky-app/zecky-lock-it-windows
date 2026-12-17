@@ -21,15 +21,15 @@ older, Go Max updates its database on its first start (a few minutes, no new syn
 SHA-256 (the same as in `SHA256SUMS.txt`):
 
 ```
-7bd3d28a666f49c6c73f87654e0c129877196f42e2978acf99934aa3d2a9c516  ZeckyLockIt-0.1.0-beta.14-setup.exe
-83d5799a8df4f55a25870582eb6edff566cd4166d0b9474ed38e1d5a7e60e38a  ZeckyLockIt-0.1.0-beta.14-portable.zip
+be4f2cd449e84137fa6ab144fcc14602102d6a74cfe7017516d2ef89396643bd  ZeckyLockIt-0.1.0-beta.14-setup.exe
+d368e41f101f9e62b19df06bafe9893897ce75dd9f1b7e282563164715137222  ZeckyLockIt-0.1.0-beta.14-portable.zip
 ```
 
 Node programs inside (Lock it checks these before it starts them):
 
 ```
 8bcfc50586f64802e69b928c974fe09d0fbb5c134e535118b64ea9904464c93e  node/zakurad.exe  (Zakura 1.10.0)
-304d97dfc0f3166afdf4f522348f0bda3cb1037541ee2750bd53e30de64cf18d  node/zainod.exe   (Zaino 0.12.0 + zaino-patches)
+699506cd53535288c9d5cd05c4e4beffd687907a3604fd53db59dc7411450640  node/zainod.exe   (Zaino 0.12.0 + zaino-patches)
 2380b1568ca4c6b8f21d035a35451167fc1aedb2055a510563b3cb7f24d73730  node/arti.exe     (Arti 2.8.0)
 ```
 
@@ -46,8 +46,10 @@ Needs Windows 10 (1903+) or 11, x64. Go Max needs about 30 GB free.
   Zecky update, on the new wallet libraries. Syncing and receiving carry on. Your Zcash
   is safe.
 - Go Max's node stays on Zakura 1.10.0 (next stop block 3,728,739, about 29 Dec).
-- Zaino is built from its 0.12.0 tag with three small changes (zaino-patches/): Windows
-  file I/O, and skipping fork tips the node no longer serves (the same fix as on the Mac).
+- Zaino is built from its 0.12.0 tag with four small changes (zaino-patches/): Windows
+  file I/O, skipping fork tips the node no longer serves (the same fix as on the Mac), and
+  subtree roots without looking up old blocks a pruned node no longer has (without it,
+  every wallet sync through Go Max failed: "no block at 558822, where a subtree completed").
   Our two earlier Zaino changes are gone.
   Built twice, byte-identical (docs/REPRODUCIBLE-WINDOWS.md).
 

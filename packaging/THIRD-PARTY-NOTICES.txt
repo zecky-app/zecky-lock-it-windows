@@ -4,8 +4,9 @@ Zecky Lock it for Windows includes, unchanged or built from source:
   sapling-crypto, ...): MIT or Apache-2.0, Electric Coin Company and contributors.
 - Zakura 1.10.0 (Zcash node, fork of Zebra): MIT or Apache-2.0.
 - Zaino 0.12.0 (indexer): Apache-2.0, Zingo Labs and Umbriel Systems. Tag
-  zainod-0.12.0, built from source with three small changes (zaino-patches/):
-  macOS and Windows file I/O, and skipping fork tips the node no longer serves.
+  zainod-0.12.0, built from source with four small changes (zaino-patches/):
+  macOS and Windows file I/O, skipping fork tips the node no longer serves, and
+  subtree roots without looking up old blocks (for a pruned node).
 - Sapling parameters (sapling-spend.params, sapling-output.params): Zcash.
 - Tauri 2 and WebView2Loader: MIT or Apache-2.0 / Microsoft.
 - Arti (Tor in Rust): MIT or Apache-2.0, The Tor Project. Built into the app

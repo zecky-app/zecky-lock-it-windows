@@ -7,7 +7,7 @@ bytes. Lock it checks each file's SHA-256 before it starts it.
 | Program | Source | SHA-256 (stripped, as shipped) |
 |---|---|---|
 | `zakurad.exe` | Zakura v1.10.0 (`01625f5a6801f764e83125d24d3645422e7009b1`), `--features sprout` | `8bcfc50586f64802e69b928c974fe09d0fbb5c134e535118b64ea9904464c93e` |
-| `zainod.exe` | Zaino 0.12.0 (tag `zainod-0.12.0`, `daf93adb955dee6ad62e40df4d5da5a32a72d161`) + `zaino-patches/0001`–`0003` | `304d97dfc0f3166afdf4f522348f0bda3cb1037541ee2750bd53e30de64cf18d` |
+| `zainod.exe` | Zaino 0.12.0 (tag `zainod-0.12.0`, `daf93adb955dee6ad62e40df4d5da5a32a72d161`) + `zaino-patches/0001`–`0004` | `699506cd53535288c9d5cd05c4e4beffd687907a3604fd53db59dc7411450640` |
 | `arti.exe` | crates.io `arti@2.8.0`, `--locked`, features `onion-service-cli-extra,onion-service-service,static-sqlite` | `2380b1568ca4c6b8f21d035a35451167fc1aedb2055a510563b3cb7f24d73730` |
 
 ## What was tested (12 Dec 2026; zakurad 1.10.0 on 14 Dec 2026; zainod 0.12.0 on 17 Dec 2026)

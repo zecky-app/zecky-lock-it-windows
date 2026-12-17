@@ -1,0 +1,44 @@
+diff --git a/packages/zainod/src/serve/grpc/lightwallet/reads.rs b/packages/zainod/src/serve/grpc/lightwallet/reads.rs
+index cfa45aa..9d62d0d 100644
+--- a/packages/zainod/src/serve/grpc/lightwallet/reads.rs
++++ b/packages/zainod/src/serve/grpc/lightwallet/reads.rs
+@@ -905,25 +905,21 @@ impl<S: ServiceSource> Lightwallet<S> {
+             self.bounds(4),
+             tonic::Status::deadline_exceeded("Error: get_subtree_roots gRPC request timed out"),
+             |sender| async move {
++                // Zecky Go Max patch: answered from the node's subtree list alone. The
++                // completing block's height is the subtree's end height; wallets on
++                // librustzcash store only the root and that height. A pruned node no
++                // longer has the old completing blocks (e.g. 558,822), so looking them up
++                // failed every wallet sync ("no block at …, where a subtree completed"),
++                // and one lookup per subtree (about 1,100 Sapling subtrees) is slow on a
++                // small node. The completing block hash is left empty, as in Rock it.
++                let _ = &chain;
+                 for subtree in subtrees {
+-                    let height = subtree.end_height;
+-                    let reply = match chain.block_hash(height).await {
+-                        Ok(Some(hash)) => {
+-                            let mut display = <[u8; 32]>::from(hash);
+-                            display.reverse();
+-                            Ok(SubtreeRoot {
+-                                root_hash: <[u8; 32]>::from(subtree.root).to_vec(),
+-                                completing_block_hash: display.to_vec(),
+-                                completing_block_height: u64::from(u32::from(height)),
+-                            })
+-                        }
+-                        Ok(None) => Err(tonic::Status::internal(format!(
+-                            "Error: no block at {height}, where a subtree completed."
+-                        ))),
+-                        Err(error) => Err(status::of_chain(error)),
+-                    };
+-                    let failed = reply.is_err();
+-                    if sender.send(reply).await.is_err() || failed {
++                    let reply = Ok(SubtreeRoot {
++                        root_hash: <[u8; 32]>::from(subtree.root).to_vec(),
++                        completing_block_hash: Vec::new(),
++                        completing_block_height: u64::from(u32::from(subtree.end_height)),
++                    });
++                    if sender.send(reply).await.is_err() {
+                         return;
+                     }
+                 }

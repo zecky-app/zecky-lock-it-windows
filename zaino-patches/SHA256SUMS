@@ -1,3 +1,4 @@
 9994a67869b62d3c52bf0b8e652739d4ba93c1a10d2621579f49036e0fbb156a  0001-macos-drop-cache-noop.patch
 945ee4f1be5e0b44fb233467395f4d12a2f7cb966f0a426a4aa943a913136442  0002-skip-unserved-side-tips.patch
 c1fb7ae77538d05a2a88b05ff18f2d5381311b90bb0176cccb454f0731a69c76  0003-windows-file-io.patch
+ee440d4a16131397280968c0b82ccc939a6accaf190fde262cd19ccdc4c599fd  0004-subtree-roots-without-block-lookups.patch

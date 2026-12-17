@@ -30,7 +30,7 @@ env:
   UPSTREAM_ZAKURA_REF: v1.10.0
   UPSTREAM_ZAINO_REPO: https://github.com/umbriel-sys/zaino.git
   # Zaino 0.12.0 (tag zainod-0.12.0) + zaino-patches/ (same 0001 and 0002 as the
-  # Mac, 0003 for Windows file I/O): the first stable Zaino that
+  # Mac, 0003 for Windows file I/O, 0004 subtree roots on a pruned node): the first stable Zaino that
   # reads NU8 blocks (Mainnet 3,685,000).
   UPSTREAM_ZAINO_REF: daf93adb955dee6ad62e40df4d5da5a32a72d161
 
@@ -107,7 +107,7 @@ jobs:
             echo "::error::zakurad was built without --features sprout"; exit 1
           fi
           (cd node && sha256sum *.exe > SHA256SUMS.txt && cat SHA256SUMS.txt)
-          printf 'zakura %s\nzaino %s (zainod-0.12.0) + zaino-patches 0001-0003\n' "$UPSTREAM_ZAKURA_REF" "$UPSTREAM_ZAINO_REF" > node/SOURCES.txt
+          printf 'zakura %s\nzaino %s (zainod-0.12.0) + zaino-patches 0001-0004\n' "$UPSTREAM_ZAKURA_REF" "$UPSTREAM_ZAINO_REF" > node/SOURCES.txt
       - uses: actions/upload-artifact@v4
         with:
           name: node-windows-gnu

@@ -18,7 +18,7 @@ pub mod support {
     pub const STOP_HEIGHT: u32 = 3_728_739;
     /// SHA-256 of `node\zainod.exe`: Zaino 0.12.0 (tag zainod-0.12.0),
     /// unchanged, the wallet service in front of Go Max.
-    pub const ZAINOD_SHA256: &str = "304d97dfc0f3166afdf4f522348f0bda3cb1037541ee2750bd53e30de64cf18d";
+    pub const ZAINOD_SHA256: &str = "699506cd53535288c9d5cd05c4e4beffd687907a3604fd53db59dc7411450640";
     /// SHA-256 of `node\arti.exe`: Arti 2.8.0 (crates.io, --locked,
     /// onion services), the gateway for reading from an onion server.
     pub const ARTI_SHA256: &str = "2380b1568ca4c6b8f21d035a35451167fc1aedb2055a510563b3cb7f24d73730";
