@@ -85,6 +85,12 @@ pub struct WalletSlot {
     /// the keys). Let go when it closes, after a payment and when the
     /// window is hidden.
     opened: Mutex<Option<Zeroizing<String>>>,
+    /// Counts each opening, so a timer from an earlier one does nothing.
+    open_round: std::sync::atomic::AtomicU64,
+    /// The Send screen is open: the 2-minute close waits (as Lock it Mac).
+    send_screen: std::sync::atomic::AtomicBool,
+    /// A payment is being signed or handed over: nothing closes the lock.
+    sending: std::sync::atomic::AtomicBool,
     /// Recent sync problems, newest first, at most 5 (as Lock it Mac).
     problems: Mutex<Vec<SyncProblem>>,
     /// Where the last round read from, for handing payments over.
@@ -571,6 +577,7 @@ pub async fn wallet_overview(app: AppHandle, slot: State<'_, WalletSlot>) -> Com
         (None, Vec::new())
     };
     let sync = slot.sync.lock().map(|s| s.clone()).unwrap_or_default();
+    restore_unsent(&app, &slot);
     let unsent = slot.unsent.lock().map(|u| u.is_some()).unwrap_or(false);
     let lock_open = slot.opened.lock().map(|o| o.is_some()).unwrap_or(false);
     let problems = slot.problems.lock().map(|p| p.clone()).unwrap_or_default();
@@ -587,7 +594,8 @@ pub async fn wallet_overview(app: AppHandle, slot: State<'_, WalletSlot>) -> Com
 
 /// 24 new words, to be written down. Kept until sealed or forgotten.
 #[tauri::command]
-pub fn wallet_new_words(slot: State<'_, WalletSlot>) -> CommandResult<Vec<String>> {
+pub fn wallet_new_words(window: WebviewWindow, slot: State<'_, WalletSlot>) -> CommandResult<Vec<String>> {
+    hide_from_capture(&window);
     let phrase = lockit_wallet::new_phrase();
     let words = phrase.split(' ').map(str::to_owned).collect();
     *slot.pending.lock().map_err(|_| problem("the app is in an unknown state"))? = Some(phrase);
@@ -1012,15 +1020,55 @@ pub(crate) async fn nu8_phase1(app: &AppHandle) -> CommandResult<()> {
     Ok(())
 }
 
+/// The waiting payment's file, next to the wallet.
+const UNSENT_FILE: &str = "unsent-payment.json";
+
+/// Writes (or, with `None`, removes) the waiting payment's file.
+fn keep_unsent_on_disk(app: &AppHandle, payment: Option<&SignedPayment>) {
+    let Ok(dir) = data_dir(app) else { return };
+    let path = dir.join(UNSENT_FILE);
+    match payment {
+        Some(payment) => {
+            if let Ok(json) = serde_json::to_vec(payment) {
+                let tmp = path.with_extension("new.json");
+                if fs::write(&tmp, json).is_ok() {
+                    let _ = fs::rename(&tmp, &path);
+                }
+            }
+        }
+        None => {
+            let _ = fs::remove_file(&path);
+        }
+    }
+}
+
+/// After a restart: a payment that was signed but not handed over waits
+/// again for "Send again" (or is dropped once it has expired).
+fn restore_unsent(app: &AppHandle, slot: &WalletSlot) {
+    let Ok(mut unsent) = slot.unsent.lock() else { return };
+    if unsent.is_some() {
+        return;
+    }
+    let Ok(dir) = data_dir(app) else { return };
+    if let Ok(bytes) = fs::read(dir.join(UNSENT_FILE)) {
+        match serde_json::from_slice::<SignedPayment>(&bytes) {
+            Ok(payment) => *unsent = Some(payment),
+            Err(_) => keep_unsent_on_disk(app, None),
+        }
+    }
+}
+
 /// A signed payment that never got through and has since expired is
 /// dropped: it was never paid. Says so once; a payment that is still valid
 /// keeps waiting for "Send again".
 fn check_waiting_payment(app: &AppHandle, slot: &WalletSlot) -> CommandResult<()> {
+    restore_unsent(app, slot);
     let mut unsent = slot.unsent.lock().map_err(|_| problem("the app is in an unknown state"))?;
     let Some(waiting) = unsent.as_ref() else { return Ok(()) };
     if waiting.expired_at(network_heard(app)) {
         let name = waiting.short_name();
         *unsent = None;
+        keep_unsent_on_disk(app, None);
         return Err(problem(lockit_node::rules::words::waiting_payment_expired(&name)));
     }
     Err(problem(format!("{} is still waiting to be handed to the network; send that one first", waiting.short_name())))
@@ -1235,6 +1283,7 @@ pub(crate) async fn broadcast(app: &AppHandle, slot: &WalletSlot, signed: Signed
     .map_err(|e| problem(e.to_string()))?;
     match result {
         (signed, Ok(accepted_by)) => {
+            keep_unsent_on_disk(app, None);
             nudge(slot);
             Ok(Sent { txids: signed.txids, accepted_by })
         }
@@ -1242,6 +1291,7 @@ pub(crate) async fn broadcast(app: &AppHandle, slot: &WalletSlot, signed: Signed
             if done > 0 {
                 // Part went through (TEX step 1): keep only the rest waiting.
                 let rest = signed.without_first(done);
+                keep_unsent_on_disk(app, Some(&rest));
                 if let Ok(mut unsent) = slot.unsent.lock() {
                     *unsent = Some(rest);
                 }
@@ -1251,8 +1301,10 @@ pub(crate) async fn broadcast(app: &AppHandle, slot: &WalletSlot, signed: Signed
             let name = signed.short_name();
             if signed.expired_at(network_heard(app)) {
                 // Refused because it is too late: never paid, nothing to resend.
+                keep_unsent_on_disk(app, None);
                 return Err(problem(lockit_node::rules::words::waiting_payment_expired(&name)));
             }
+            keep_unsent_on_disk(app, Some(&signed));
             if let Ok(mut unsent) = slot.unsent.lock() {
                 *unsent = Some(signed);
             }
@@ -1379,7 +1431,63 @@ pub async fn wallet_open_lock(
     crate::rules::may_open(&app)?;
     let phrase = ask_the_keys(&app, &window, typed).await?;
     *slot.opened.lock().map_err(|_| problem("the app is in an unknown state"))? = Some(phrase);
+    close_by_itself(&app, &slot);
     Ok(())
+}
+
+/// An open lock waits on the home screen for 2 minutes, then closes by
+/// itself, as on Lock it Mac. While the Send screen is open it waits longer,
+/// but never past 10 minutes; while a payment is being signed or handed
+/// over it never closes. Kept here, not in the window, so the words leave
+/// memory even if the window stops working (audit LW-03).
+const OPEN_LIMIT: Duration = Duration::from_secs(120);
+const OPEN_LIMIT_SENDING: Duration = Duration::from_secs(600);
+
+pub(crate) fn close_by_itself(app: &AppHandle, slot: &WalletSlot) {
+    use std::sync::atomic::Ordering;
+    let round = slot.open_round.fetch_add(1, Ordering::SeqCst) + 1;
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let opened_at = std::time::Instant::now();
+        std::thread::sleep(OPEN_LIMIT);
+        loop {
+            let slot = app.state::<WalletSlot>();
+            let still_open = slot.opened.lock().map(|o| o.is_some()).unwrap_or(false);
+            if slot.open_round.load(Ordering::SeqCst) != round || !still_open {
+                return;
+            }
+            let busy = slot.sending.load(Ordering::SeqCst);
+            let on_send = slot.send_screen.load(Ordering::SeqCst);
+            if !busy && (!on_send || opened_at.elapsed() >= OPEN_LIMIT_SENDING) {
+                close_now(&slot);
+                let _ = app.emit("lock-closed", ());
+                return;
+            }
+            std::thread::sleep(Duration::from_secs(5));
+        }
+    });
+}
+
+/// The window says whether the Send screen is open.
+#[tauri::command]
+pub fn wallet_send_screen(slot: State<'_, WalletSlot>, open: bool) {
+    slot.send_screen.store(open, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Marks a payment as being signed or handed over, until dropped.
+struct Sending<'a>(&'a WalletSlot);
+
+impl<'a> Sending<'a> {
+    fn start(slot: &'a WalletSlot) -> Self {
+        slot.sending.store(true, std::sync::atomic::Ordering::SeqCst);
+        Self(slot)
+    }
+}
+
+impl Drop for Sending<'_> {
+    fn drop(&mut self) {
+        self.0.sending.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
 }
 
 /// The sync's state and where it reads from, as plain words.
@@ -1388,15 +1496,21 @@ pub(crate) fn sync_state(slot: &WalletSlot) -> (String, String) {
 }
 
 /// Keeps the opened words: the lock is open.
-pub(crate) fn set_opened(slot: &WalletSlot, phrase: Zeroizing<String>) {
+pub(crate) fn set_opened(app: &AppHandle, slot: &WalletSlot, phrase: Zeroizing<String>) {
     if let Ok(mut opened) = slot.opened.lock() {
         *opened = Some(phrase);
     }
+    close_by_itself(app, slot);
 }
 
 /// Closes the lock: the words are let go.
 #[tauri::command]
 pub fn wallet_close_lock(slot: State<'_, WalletSlot>) {
+    close_now(&slot);
+}
+
+/// Lets go of the words and of a worked-out payment.
+pub(crate) fn close_now(slot: &WalletSlot) {
     if let Ok(mut opened) = slot.opened.lock() {
         *opened = None;
     }
@@ -1413,6 +1527,7 @@ pub(crate) fn step(app: &AppHandle, text: &str) {
 /// the network. The lock closes again once the payment is out.
 #[tauri::command]
 pub async fn wallet_send(app: AppHandle, slot: State<'_, WalletSlot>, over_tor: bool) -> CommandResult<Sent> {
+    let _sending = Sending::start(&slot);
     nu8_pause(&app)?;
     let phrase = slot.opened.lock().map_err(|_| problem("the app is in an unknown state"))?.clone()
         .ok_or_else(|| problem("the lock closed; open it again to send"))?;
@@ -1471,11 +1586,14 @@ pub(crate) fn worked_out_too_long_ago(app: &AppHandle, payment: &PreparedPayment
 /// Hands a signed payment that did not get through to the network again.
 #[tauri::command]
 pub async fn wallet_send_again(app: AppHandle, slot: State<'_, WalletSlot>, over_tor: bool) -> CommandResult<Sent> {
+    let _sending = Sending::start(&slot);
     nu8_pause(&app)?;
     nu8_phase1(&app).await?;
+    restore_unsent(&app, &slot);
     let signed = slot.unsent.lock().map_err(|_| problem("the app is in an unknown state"))?.take()
         .ok_or_else(|| problem("there is no payment waiting"))?;
     if signed.expired_at(network_heard(&app)) {
+        keep_unsent_on_disk(&app, None);
         return Err(problem(lockit_node::rules::words::waiting_payment_expired(&signed.short_name())));
     }
     broadcast(&app, &slot, signed, over_tor).await
@@ -1775,7 +1893,11 @@ pub async fn settings_set_wait(app: AppHandle, window: WebviewWindow, seconds: u
 /// The 24 words, after every key of the lock was asked. Only for showing.
 #[tauri::command]
 pub async fn wallet_show_words(app: AppHandle, window: WebviewWindow, typed: Typed, id: Option<String>) -> CommandResult<Vec<String>> {
+    crate::rules::may_reveal(&app, "the words")?;
     let main = ask_the_keys(&app, &window, typed).await?;
+    // Out of screenshots and screen sharing before the words reach the
+    // window; the window lets go once they are hidden (audit LW-02).
+    hide_from_capture(&window);
     let id = id.or_else(|| load_settings(&app).current);
     let phrase = phrase_of(&app, &main, id.clone())?;
     let birthday = main_wallet(&app)?.for_account(id.as_deref()).balance().map(|b| b.birthday).unwrap_or(0);
@@ -1787,7 +1909,9 @@ pub async fn wallet_show_words(app: AppHandle, window: WebviewWindow, typed: Typ
 /// The viewing key, after every key of the lock was asked.
 #[tauri::command]
 pub async fn wallet_viewing_key(app: AppHandle, window: WebviewWindow, typed: Typed) -> CommandResult<(String, String)> {
+    crate::rules::may_reveal(&app, "the viewing key")?;
     drop(ask_the_keys(&app, &window, typed).await?);
+    hide_from_capture(&window);
     let wallet = wallet(&app)?;
     // As a QR code too, for a shop's device or an accountant's app; the
     // screen hides the window from screen capture while it shows.
@@ -1807,6 +1931,11 @@ pub fn window_hide_from_capture(window: WebviewWindow, hidden: bool) -> CommandR
     window.set_content_protected(hidden).map_err(|e| problem(format!("could not hide the window from screen capture: {e}")))
 }
 
+/// Takes the window out of screen capture before a secret is handed to it.
+pub(crate) fn hide_from_capture(window: &WebviewWindow) {
+    let _ = window.set_content_protected(true);
+}
+
 /// Erases the wallet from this PC: the lock, the wallet's files, its
 /// Windows Hello key and the settings. Go Max's node data stays. Asks
 /// every key first.
@@ -1818,6 +1947,7 @@ pub async fn wallet_erase(app: AppHandle, window: WebviewWindow, slot: State<'_,
     if let Ok(mut unsent) = slot.unsent.lock() {
         *unsent = None;
     }
+    keep_unsent_on_disk(&app, None);
     let dir = data_dir(&app)?;
     // The lock goes first: without it the wallet's files are only history.
     fs::remove_file(dir.join(LOCK_FILE)).map_err(|e| problem(format!("the lock could not be removed: {e}")))?;

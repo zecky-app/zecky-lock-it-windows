@@ -1324,6 +1324,9 @@ impl Wallet {
 }
 
 /// A payment that has been signed but perhaps not yet handed to the network.
+/// Kept on disk until it gets through or expires, so a restart does not
+/// forget it (audit LW-12). It holds no secret: once sent it is public.
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct SignedPayment {
     /// Transaction id(s), as shown by block explorers.
     pub txids: Vec<String>,

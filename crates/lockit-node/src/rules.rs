@@ -13,8 +13,9 @@
 /// then; the Go Max page says up to which block. At the stop it asks: a
 /// public server, or wait. Never by itself.
 pub mod support {
-    /// `MAINNET_EOS_HEIGHT` of Zakura 1.10.0: about Dec 15, 2026 (1.9.0 to
-    /// 1.8.9 stopped at 3,643,309, about Dec 5).
+    /// `MAINNET_EOS_HEIGHT` of Zakura 1.10.0 (1.9.0 to 1.8.9 stopped at
+    /// 3,643,309). The date it is reached depends on block times, so the
+    /// height is what counts: ship the next Zakura before it.
     pub const STOP_HEIGHT: u32 = 3_728_739;
     /// SHA-256 of `node\zainod.exe`: Zaino 0.12.0 (tag zainod-0.12.0),
     /// unchanged, the wallet service in front of Go Max.

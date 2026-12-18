@@ -16,7 +16,6 @@ use std::{
 };
 
 use lockit_node::process::{NodeProcess, ProcessGroup};
-use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Manager};
 
 /// Not Arti's usual 9150; the same port as Lock it Mac's gateway.
@@ -47,13 +46,13 @@ pub fn config(root: &Path) -> String {
     )
 }
 
-/// Whether `bytes` are the Arti this build ships.
+/// Whether `bytes` are the Arti this build ships (tests; the start checks
+/// through a held handle, see `ensure`).
+#[cfg(test)]
 pub fn is_shipped_arti(bytes: &[u8]) -> bool {
-    hex(&Sha256::digest(bytes)) == lockit_node::rules::support::ARTI_SHA256
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
+    use sha2::{Digest, Sha256};
+    let hex: String = Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect();
+    hex == lockit_node::rules::support::ARTI_SHA256
 }
 
 fn listening() -> bool {
@@ -84,8 +83,11 @@ impl OnionGateway {
         }
 
         let exe = arti_exe(app)?;
-        let bytes = std::fs::read(&exe).map_err(|_| "Lock it's Tor (arti.exe) is missing from this install".to_owned())?;
-        if !is_shipped_arti(&bytes) {
+        // Held open from the check until it has started, so it cannot be
+        // swapped in between (audit LW-13).
+        let held = lockit_node::pinned::PinnedProgram::open(&exe)
+            .map_err(|_| "Lock it's Tor (arti.exe) is missing from this install".to_owned())?;
+        if held.sha256() != lockit_node::rules::support::ARTI_SHA256 {
             return Err("Lock it's Tor (arti.exe) does not match this build, so it was not started".into());
         }
         let data = crate::machine::data_dir(app);

@@ -85,10 +85,10 @@ async def main():
             check("viewing key: as text", (await pg.text_content("#biz-viewkey-text")) == "uview1shopkeyfortheTest")
             check("viewing key: as a QR code", await pg.is_visible("#biz-viewkey-qr"))
             check("viewing key: the QR above the long text", await pg.evaluate("document.getElementById('biz-viewkey-qr').getBoundingClientRect().top < document.getElementById('biz-viewkey-text').getBoundingClientRect().top"))
-            check("viewing key: window hidden from capture", (await pg.evaluate("window.__m.capture")) == [True])
+            check("viewing key: window hidden from capture", (await pg.evaluate("window.__m.capture.at(-1)")) is True)
             await pg.click("#biz-viewkey-toggle"); await pg.wait_for_timeout(200)
             check("hidden again: text and QR gone", not await pg.is_visible("#biz-viewkey-text") and not await pg.is_visible("#biz-viewkey-qr"))
-            check("hidden again: capture allowed again", (await pg.evaluate("window.__m.capture")) == [True, False])
+            check("hidden again: capture allowed again", (await pg.evaluate("window.__m.capture.at(-1)")) is False)
             # Bookkeeping export.
             await pg.click("#settings-close"); await pg.wait_for_timeout(200)
             await pg.click("[data-go=biz-books]"); await pg.wait_for_timeout(200)

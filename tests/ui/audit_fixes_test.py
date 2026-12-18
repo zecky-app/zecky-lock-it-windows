@@ -1,0 +1,102 @@
+"""UI test: the window's side of the round-01 audit fixes (beta 16).
+- LW-02: the 24 words keep the window out of screen capture until hidden.
+- LW-03: when Lock it closes the lock by itself ("lock-closed"), the window
+  follows and closes the Send screen.
+- LW-10: the problem report names no own server, onion or address.
+Run from the app folder: python3 tests/ui/audit_fixes_test.py"""
+import asyncio, json, os, shutil, subprocess, sys, tempfile, time
+from playwright.async_api import async_playwright
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+APP = os.path.dirname(os.path.dirname(HERE))
+results = []
+
+def check(name, ok, detail=""):
+    results.append((name, ok))
+    print(("PASS " if ok else "FAIL ") + name + ("" if ok else f"  ({detail})"))
+
+MAIN = [{"id": "main", "name": "Lock it", "birthday": 3100000, "watch_only": False, "main": True}]
+
+async def page_with(browser, base, m):
+    ctx = await browser.new_context(timezone_id="Europe/Amsterdam", viewport={"width": 720, "height": 820})
+    await ctx.grant_permissions(["clipboard-read", "clipboard-write"], origin=base)
+    pg = await ctx.new_page()
+    errors = []
+    pg.on("pageerror", lambda e: errors.append(str(e)))
+    await pg.add_init_script("window.__m = " + json.dumps(m) + ";")
+    await pg.goto(base + "/ui/index.html")
+    await pg.add_style_tag(content="*{animation:none!important;transition:none!important}")
+    await pg.wait_for_timeout(900)
+    pg.errors = errors
+    return pg
+
+async def main():
+    root = tempfile.mkdtemp()
+    shutil.copytree(os.path.join(APP, "ui"), os.path.join(root, "ui"))
+    shutil.copy(os.path.join(HERE, "mock.js"), os.path.join(root, "mock.js"))
+    index = os.path.join(root, "ui", "index.html")
+    html = open(index).read().replace("<head>", '<head><script src="../mock.js"></script>', 1)
+    open(index, "w").write(html)
+    server = subprocess.Popen([sys.executable, "-m", "http.server", "8781"], cwd=root, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(1)
+    base = "http://localhost:8781"
+    try:
+        async with async_playwright() as p:
+            b = await p.chromium.launch(channel="chrome", args=["--no-sandbox"])
+
+            # LW-02: the words.
+            pg = await page_with(b, base, {"wallets": MAIN, "current": None})
+            await pg.click("#open-settings"); await pg.wait_for_timeout(300)
+            await pg.click("[data-go=security]"); await pg.wait_for_timeout(300)
+            await pg.click("[data-go=phrase]"); await pg.wait_for_timeout(300)
+            await pg.click("#phrase-toggle"); await pg.wait_for_timeout(200)
+            if await pg.is_visible("#confirm"):
+                await pg.click("#confirm-go"); await pg.wait_for_timeout(400)
+            check("words: shown", await pg.is_visible("#phrase-shown"))
+            check("words: window out of capture", (await pg.evaluate("window.__m.capture.at(-1)")) is True, await pg.evaluate("window.__m.capture"))
+            await pg.click("#phrase-toggle"); await pg.wait_for_timeout(200)
+            check("words: hidden again", not await pg.is_visible("#phrase-shown"))
+            check("words: capture allowed again", (await pg.evaluate("window.__m.capture.at(-1)")) is False, await pg.evaluate("window.__m.capture"))
+            check("no page errors (words)", not pg.errors, pg.errors)
+            await pg.close()
+
+            # LW-03: Lock it closed the lock by itself.
+            pg = await page_with(b, base, {"wallets": MAIN, "current": None, "lockOpen": True})
+            await pg.evaluate("lockOpen = true")
+            await pg.evaluate("openSheet('send')"); await pg.wait_for_timeout(200)
+            sent = await pg.evaluate("window.__calls.filter(c => c[0] === 'wallet_send_screen').map(c => c[1].open)")
+            check("send screen: told to Lock it", sent[-1:] == [True], sent)
+            await pg.evaluate("window.__listeners['lock-closed']()"); await pg.wait_for_timeout(300)
+            check("lock-closed: Send screen closes", not await pg.is_visible("#sheet-send"))
+            check("lock-closed: window knows the lock is closed", (await pg.evaluate("lockOpen")) is False)
+            sent = await pg.evaluate("window.__calls.filter(c => c[0] === 'wallet_send_screen').map(c => c[1].open)")
+            check("send screen closed: told to Lock it", sent[-1:] == [False], sent)
+            check("no page errors (lock-closed)", not pg.errors, pg.errors)
+            await pg.close()
+
+            # LW-10: the problem report.
+            onion = "a" * 56 + ".onion"
+            pg = await page_with(b, base, {"wallets": MAIN, "current": None,
+                                           "sync": {"server": "mynode.tail1234.ts.net:9067", "problem": f"could not reach {onion}:443 or 192.168.1.5:9067"}})
+            await pg.click("#open-settings"); await pg.wait_for_timeout(300)
+            await pg.click("[data-go=about]"); await pg.wait_for_timeout(300)
+            await pg.click("#report-copy"); await pg.wait_for_timeout(300)
+            text = await pg.evaluate("navigator.clipboard.readText()")
+            check("report: own server left out", "tail1234" not in text and "own server (name left out)" in text, text)
+            check("report: no onion, no address", onion not in text and "192.168.1.5" not in text and "[onion]" in text and "[address]" in text, text)
+            await pg.close()
+
+            pg = await page_with(b, base, {"wallets": MAIN, "current": None, "sync": {"server": "eu.zec.rocks:443"}})
+            await pg.click("#open-settings"); await pg.wait_for_timeout(300)
+            await pg.click("[data-go=about]"); await pg.wait_for_timeout(300)
+            await pg.click("#report-copy"); await pg.wait_for_timeout(300)
+            text = await pg.evaluate("navigator.clipboard.readText()")
+            check("report: a public server is named", "via eu.zec.rocks:443" in text, text)
+            await pg.close()
+    finally:
+        server.terminate()
+    failed = [n for n, ok in results if not ok]
+    print(f"{len(results) - len(failed)} passed, {len(failed)} failed")
+    sys.exit(1 if failed else 0)
+
+asyncio.run(main())

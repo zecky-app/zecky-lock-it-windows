@@ -1,20 +1,19 @@
-# Zecky Lock it for Windows 0.1.0 beta 15
+# Zecky Lock it for Windows 0.1.0 beta 16
 
 A calm, self-custody Zcash wallet for Windows, with Go Max: your own pruned Zcash
 node, optional, on your PC. Free and open source (Apache-2.0).
 **Beta: use small amounts only (under 0.1 ZEC).**
 
-Install it over beta 14 or older: your wallet and Go Max's data stay. **Back up your
-wallet first** (see below): on its first start beta 15 upgrades the wallet file, and
-older versions can't open it afterwards. From beta 11 or
-older, Go Max updates its database on its first start (a few minutes, no new sync).
+Install it over beta 15: your wallet and Go Max's data stay. From beta 14 or older,
+**back up your wallet first**: on its first start the wallet file is upgraded (since beta
+15), and older versions can't open it afterwards (see beta 15 below).
 
 ## Downloads
 
 | File | What |
 |---|---|
-| `ZeckyLockIt-0.1.0-beta.15-setup.exe` | Installer. Per-user, no admin rights needed. |
-| `ZeckyLockIt-0.1.0-beta.15-portable.zip` | The same app as a folder: unzip and run `Zecky Lock it.exe`. |
+| `ZeckyLockIt-0.1.0-beta.16-setup.exe` | Installer. Per-user, no admin rights needed. |
+| `ZeckyLockIt-0.1.0-beta.16-portable.zip` | The same app as a folder: unzip and run `Zecky Lock it.exe`. |
 | `SHA256SUMS.txt`, `SHA256SUMS.txt.asc` | Checksums, and my signature on them. |
 | `zecky-release-key.asc` | My public signing key. Fingerprint: `5FAF 9FC6 6F04 5B5F 7148 4960 77EB 552B C4BF DDD8`. |
 
@@ -23,8 +22,8 @@ older, Go Max updates its database on its first start (a few minutes, no new syn
 SHA-256 (the same as in `SHA256SUMS.txt`):
 
 ```
-d8e6e1214272fdee989786728476abce14d29c748ccc24aedc34b169a13c4b2d  ZeckyLockIt-0.1.0-beta.15-setup.exe
-b988e22b1f528403f7fbdd278053377d9692480b533920f3db2f4192eece1a60  ZeckyLockIt-0.1.0-beta.15-portable.zip
+a5926e66ea7ec0421751363db6decbcca49e375da02f352751e4f40b86c48e01  ZeckyLockIt-0.1.0-beta.16-setup.exe
+ad69ff33ae6c5ea2fc0ecaff2a108e16a7c4131e72a970d909a63c856cd4934c  ZeckyLockIt-0.1.0-beta.16-portable.zip
 ```
 
 Node programs inside (Lock it checks these before it starts them):
@@ -36,6 +35,39 @@ Node programs inside (Lock it checks these before it starts them):
 ```
 
 Needs Windows 10 (1903+) or 11, x64. Go Max needs about 30 GB free.
+
+## What's new in beta 16 (security fixes from our own review)
+
+We reviewed Lock it for Windows ourselves, the way an outside audit would, and fixed
+what we found.
+
+- **The time lock now also holds for "Show the words" and the viewing key.** Before,
+  someone with your keys could show the 24 words without waiting. Breaking the glass
+  still works, and is recorded.
+- **Your 24 words stay out of screenshots, recordings and screen sharing** while they
+  show, as the viewing key already did and as on Lock it for Mac.
+- **An open lock closes by itself after 2 minutes** (up to 10 minutes on the Send screen,
+  never while a payment is being sent), and after 2 minutes without mouse or keyboard,
+  as on Lock it for Mac.
+- **A payment that was signed but not delivered is kept after a restart**, so "Send
+  again" is still there. It is removed once it gets through or expires.
+- **Go Max on another drive:** only NTFS drives, and its folder is now open to you,
+  SYSTEM and Administrators only, so other users of the PC can't change it. An existing
+  folder is put right when Go Max starts.
+- **Go Max's programs (and Lock it's Tor) are held** from their check until they have
+  started, so they can't be swapped in between.
+- **Lock it only reads from Go Max when the wallet port belongs to Go Max's own
+  wallet service**, not to another program that took the port first.
+- **"Copy a problem report" no longer names your own server**, an onion address or an
+  IP address.
+- The Tor setting now says it plainly: reading the chain does not go over Tor; read from
+  Go Max or an onion server to keep that private too.
+- The in-app Tor for phone access (not in use yet) is no longer built in, and an old
+  test lock is gone: less code in the app.
+- Library updates: serde_json 1.0.157, url 2.5.9, cookie 0.18.4.
+- The uninstaller now says your wallet folder stays.
+- Go Max is unchanged: Zakura 1.10.0 (stop block 3,728,739) and Zaino 0.12.0 with
+  zaino-patches 0001-0004.
 
 ## What's new in beta 15 (bug fix: sending after NU8)
 

@@ -9,7 +9,7 @@ watching and stopping your own pruned node). There is no wallet yet.
 
 | Path | What it is |
 |---|---|
-| `crates/lockit-auth` | The lock: a sealed vault that opens only with every key the owner chose (1 to 3), and the three kinds of key: Windows Hello (TPM), a FIDO2 security key, a passphrase. |
+| `crates/lockit-auth` | The lock: a vault sealed by Windows Hello (TPM) and/or a passphrase (with an optional six-digit code), and the kinds of key. A FIDO2 security key is an extra check the app enforces, not part of the seal (as on Lock it Mac). |
 | `crates/lockit-node` | Go Max: writes the Zakura and Zaino configs, starts both, reads the node's status, and stops both cleanly (on Windows through a small Ctrl-C helper, see `process.rs`). |
 | `crates/lockit-tor` | Go Max's own onion address (Arti, Tor in Rust): made on the first start, kept after that, forwarding only the wallet port. For reaching the node from a paired phone; off until phone pairing exists. |
 | `src-tauri` | The app shell (Tauri 2, Rust). Commands for the *practice lock* and for Go Max. |
@@ -76,9 +76,9 @@ On a Mac the same commands show the window; only the passphrase key works there.
 
 ## Rules of the house
 
-- The window draws and asks. Secrets never cross into it.
-- Every key the owner picked is needed to open the lock. There is no "any one of them".
-- Nothing here talks to the network.
+- The window draws and asks. Secrets cross into it only to be shown: the 24 words and the viewing key, after the keys and the time lock, with the window hidden from screen capture.
+- Every key the owner picked is asked to open the lock. There is no "any one of them".
+- Network: sync reads from the chosen server (or Go Max); payments go over Tor when "Send payments over Tor" is on; prices from public sources; the update check only when pressed. No Zecky server.
 - Fonts: Newsreader and Inter, SIL Open Font License (see `ui/fonts`).
 
 ## License and disclaimer

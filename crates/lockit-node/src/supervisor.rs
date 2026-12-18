@@ -303,7 +303,16 @@ impl GoMax {
 
     /// Whether wallets can connect yet (Zaino's port is open).
     pub fn wallet_ready(&self) -> bool {
-        TcpStream::connect_timeout(&self.settings.wallet_address(), Duration::from_millis(500)).is_ok()
+        if !TcpStream::connect_timeout(&self.settings.wallet_address(), Duration::from_millis(500)).is_ok() {
+            return false;
+        }
+        // On Windows the port must be held by this Go Max's own Zaino, not by
+        // a program that took it first (audit LW-14).
+        if cfg!(windows) {
+            let Some(zaino) = self.zaino.as_ref() else { return false };
+            return crate::process::listener_pid(self.settings.wallet_port) == Some(zaino.id());
+        }
+        true
     }
 
     /// Stops Zaino first, then Zakura, each cleanly if it can.

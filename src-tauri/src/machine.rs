@@ -147,6 +147,22 @@ pub(crate) fn data_dir_on(app: &AppHandle, root: &str) -> std::path::PathBuf {
     }
 }
 
+/// Makes sure Go Max's folder on another drive is this Windows user's only.
+/// A folder at the top of a drive takes over that drive's rights, which on
+/// most PCs let every user of the PC change it; and FAT or exFAT drives
+/// have no rights at all. So: NTFS or ReFS only, and the folder's rights
+/// set to this user, SYSTEM and Administrators, nothing inherited
+/// (audit LW-04). The default place, inside the user's profile, already
+/// is. Done before each start too, so older folders are put right.
+pub(crate) fn guard_data_dir(app: &AppHandle, dir: &std::path::Path) -> Result<(), String> {
+    if dir.starts_with(default_data_dir(app)) {
+        return Ok(());
+    }
+    // `<drive>\ZeckyLockIt\go-max`: the rights go on `ZeckyLockIt`.
+    let own = dir.parent().filter(|p| p.file_name().is_some_and(|n| n == "ZeckyLockIt")).unwrap_or(dir);
+    platform::guard_folder(own)
+}
+
 fn same_drive(path: &std::path::Path, root: &str) -> bool {
     let path = path.to_string_lossy().to_ascii_lowercase();
     let root = root.to_ascii_lowercase();
@@ -519,6 +535,46 @@ mod platform {
 
     /// This PC's internal drives ("C:\\", its label). USB sticks, network
     /// and CD drives are left out: a node there breaks when it goes away.
+    /// See `guard_data_dir`.
+    pub fn guard_folder(folder: &Path) -> Result<(), String> {
+        use std::os::windows::process::CommandExt;
+        use windows::Win32::Storage::FileSystem::GetVolumeInformationW;
+        let root: std::path::PathBuf = folder.components().take(2).collect();
+        let wide: Vec<u16> = root.as_os_str().encode_wide().chain(Some(0)).collect();
+        let mut fs = [0u16; 32];
+        // SAFETY: valid, zero-terminated path and buffer.
+        let found = unsafe { GetVolumeInformationW(PCWSTR(wide.as_ptr()), None, None, None, None, Some(&mut fs)) }.is_ok();
+        let fs = String::from_utf16_lossy(&fs[..fs.iter().position(|&c| c == 0).unwrap_or(0)]).to_ascii_uppercase();
+        if !found || !(fs == "NTFS" || fs == "REFS") {
+            return Err(format!(
+                "Go Max can only keep its data on an NTFS drive: {} is {}, which cannot keep other users of this PC out",
+                root.display(),
+                if fs.is_empty() { "of an unknown kind".to_owned() } else { fs }
+            ));
+        }
+        std::fs::create_dir_all(folder).map_err(|e| format!("Go Max's folder could not be made: {e}"))?;
+        let user = match (std::env::var("USERDOMAIN"), std::env::var("USERNAME")) {
+            (Ok(domain), Ok(name)) if !domain.is_empty() => format!("{domain}\\{name}"),
+            (_, Ok(name)) => name,
+            _ => return Err("Go Max's folder: the Windows user is unknown".into()),
+        };
+        const NO_WINDOW: u32 = 0x0800_0000;
+        let system_root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+        let icacls = Path::new(&system_root).join("System32").join("icacls.exe");
+        let status = std::process::Command::new(icacls)
+            .arg(folder)
+            .args(["/inheritance:r", "/grant:r"])
+            .arg(format!("{user}:(OI)(CI)F"))
+            .args(["/grant:r", "*S-1-5-18:(OI)(CI)F", "/grant:r", "*S-1-5-32-544:(OI)(CI)F", "/C", "/Q"])
+            .creation_flags(NO_WINDOW)
+            .status()
+            .map_err(|e| format!("Go Max's folder rights could not be set: {e}"))?;
+        if !status.success() {
+            return Err("Go Max's folder rights could not be set, so it was not used".into());
+        }
+        Ok(())
+    }
+
     pub fn fixed_drives() -> Vec<(String, Option<String>)> {
         use windows::Win32::Storage::FileSystem::{GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW};
         const DRIVE_FIXED: u32 = 3;
@@ -570,6 +626,9 @@ mod platform {
         "unknown"
     }
     pub fn keep_awake(_: bool) {}
+    pub fn guard_folder(_: &Path) -> Result<(), String> {
+        Ok(())
+    }
     pub fn metered() -> Option<bool> {
         None
     }

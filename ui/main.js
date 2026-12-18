@@ -149,6 +149,21 @@ function showView(name) {
   if (name === "home") startHome();
   else stopHome();
   onboarding.scrollTo(0, 0);
+  guardCapture();
+}
+
+/// Words or a viewing key on screen: the window stays out of screenshots,
+/// recordings and screen sharing (as Lock it Mac). Rust hides it before it
+/// hands a secret over; this lets go once nothing secret shows (audit LW-02).
+function secretOnScreen() {
+  const onboardingSecret = !onboarding.hidden && (!views.words.hidden || !views.check.hidden || !views.restore.hidden);
+  const ringWords = !$("sheet-layer").hidden && !$("sheet-words").hidden;
+  const viewKey = !$("viewkey-text").hidden || !$("biz-viewkey-text").hidden;
+  return onboardingSecret || !$("phrase-shown").hidden || ringWords || viewKey;
+}
+
+function guardCapture() {
+  invoke("window_hide_from_capture", { hidden: secretOnScreen() }).catch(() => {});
 }
 
 Lockart.padlock(document.querySelector('[data-padlock="small"]'), { size: 150 });
@@ -748,6 +763,9 @@ setInterval(() => {
   const now = Date.now();
   const slept = now - lastTick > 2 * 60 * 1000;
   lastTick = now;
+  // No mouse or keyboard for 2 minutes: an open lock closes, also on the
+  // Send screen (as Lock it Mac).
+  if (lockOpen && !sending && (slept || now - lastActive > 2 * 60 * 1000)) closeLock();
   if (appLocked || sending || !overview || !overview.exists || !(rules && rules.ask_on_start)) return;
   if (slept || now - lastActive > AWAY) showAppLocked();
 }, 15000);
@@ -926,6 +944,15 @@ $("home-close").addEventListener("click", closeLock);
 // Hidden or minimised: the open lock closes, as on the Mac.
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && lockOpen && !sending) closeLock();
+});
+
+// Lock it closed the lock by itself: 2 minutes open, or 10 on the Send
+// screen (see wallet.rs, close_by_itself).
+if (listen) listen("lock-closed", () => {
+  if (!lockOpen) return;
+  lockOpen = false;
+  if (!$("sheet-send").hidden && !sending) closeSheet();
+  if (overview) renderHome();
 });
 
 // ---------- Wallets: the key ring (as Lock it Mac) ----------
@@ -1286,6 +1313,24 @@ $("send-amount").addEventListener("input", () => {
   $("send-beta").hidden = !(value > 0.1);
 });
 
+// The report goes into a public GitHub issue: which kind of server only,
+// never its name (an own server, a home node or an onion address stays
+// private; audit LW-10).
+const PUBLIC_HOSTS = ["zec.rocks", "eu.zec.rocks", "na.zec.rocks", "sa.zec.rocks", "ap.zec.rocks"];
+
+function serverKind(server) {
+  if (!server) return "?";
+  if (/go max/i.test(server)) return "Go Max";
+  return PUBLIC_HOSTS.some((h) => server === h || server.startsWith(`${h}:`)) ? server : "own server (name left out)";
+}
+
+function scrubHosts(text) {
+  return String(text || "")
+    .replace(/\b[a-z2-7]{56}\.onion\b/gi, "[onion]")
+    .replace(/\b\d{1,3}(\.\d{1,3}){3}(:\d+)?\b/g, "[address]")
+    .replace(/\b(?:[a-z0-9-]+\.)+[a-z]{2,}(:\d+)?\b/gi, (host) => (PUBLIC_HOSTS.includes(host.replace(/:\d+$/, "")) || /\.(db|json|rs|log|toml|exe|dll|bin|txt|csv)$/i.test(host) ? host : "[server]"));
+}
+
 $("report-copy").addEventListener("click", async () => {
   const o = overview || {};
   const b = o.balance || {};
@@ -1296,13 +1341,13 @@ $("report-copy").addEventListener("click", async () => {
     "Zecky Lock it for Windows: problem report",
     `Version: ${version}`,
     `Windows: ${navigator.userAgent}`,
-    `Sync: ${s.state || "?"} via ${s.server || "?"}${s.problem ? ` (${s.problem})` : ""}`,
+    `Sync: ${s.state || "?"} via ${serverKind(s.server)}${s.problem ? ` (${scrubHosts(s.problem)})` : ""}`,
     `Scanned to block ${b.scanned_height || "?"} of ${b.chain_tip || "?"}`,
     `Wallets: ${(o.wallets || []).length} (signing device: ${(o.wallets || []).filter((w) => w.watch_only).length})`,
     `Keys: ${(o.keys || []).map((k) => k.kind).join(", ")}`,
     `Tor for sending: ${o.settings && o.settings.tor ? "on" : "off"}`,
     "Recent problems:",
-    ...((o.problems || []).map((p) => `  ${new Date(p.at * 1000).toISOString()}  ${p.message}`)),
+    ...((o.problems || []).map((p) => `  ${new Date(p.at * 1000).toISOString()}  ${scrubHosts(p.message)}`)),
     "",
     "What happened (in your words):",
     "",
@@ -1703,12 +1748,16 @@ function openSheet(name) {
   layer.hidden = false;
   if (name === "gomax") startWatching();
   else stopWatching();
+  invoke("wallet_send_screen", { open: name === "send" }).catch(() => {});
+  guardCapture();
 }
 
 function closeSheet() {
   layer.hidden = true;
   for (const sheet of layer.querySelectorAll(".sheet")) sheet.hidden = true;
   stopWatching();
+  invoke("wallet_send_screen", { open: false }).catch(() => {});
+  guardCapture();
 }
 
 for (const button of layer.querySelectorAll("[data-close]")) button.addEventListener("click", closeSheet);
@@ -3051,7 +3100,7 @@ function renderSettings() {
   $("settings-tor").checked = s.tor;
   const tor = $("tor-note");
   tor.textContent = s.tor
-    ? "Your payments leave over Tor, each on its own connection, to a public server that cannot see this PC's internet address. If Tor cannot connect, the payment waits; it is never sent another way by itself. Reading the chain is not affected."
+    ? "Your payments leave over Tor, each on its own connection, to a public server that cannot see this PC's internet address. If Tor cannot connect, the payment waits; it is never sent another way by itself. Reading the chain does not go over Tor: the server you read from sees this PC's internet address. Read from Go Max or an onion server to keep that private too."
     : "Your payments go to the server above, which sees this PC's internet address. With your own node, other Zcash nodes see the payment coming from your internet address.";
   tor.className = `small ${s.tor ? "quiet" : "gold"}`;
   // Display
@@ -3218,6 +3267,7 @@ function hidePhrase() {
   $("phrase-words").textContent = "";
   $("phrase-shown").hidden = true;
   $("phrase-toggle").textContent = "Show recovery phrase";
+  guardCapture();
 }
 
 $("phrase-toggle").addEventListener("click", async () => {
@@ -3240,6 +3290,7 @@ $("phrase-toggle").addEventListener("click", async () => {
     }
     $("phrase-birthday").textContent = Number(birthday) ? `Birthday block ${numbers.format(Number(birthday))}: with the words, it tells any Zcash wallet where to start looking.` : "";
     $("phrase-shown").hidden = false;
+    guardCapture();
     $("phrase-toggle").textContent = "Hide";
     clearTimeout(phraseTimer);
     phraseTimer = setTimeout(hidePhrase, 120000);
@@ -3249,7 +3300,6 @@ $("phrase-toggle").addEventListener("click", async () => {
 });
 
 function hideViewKey() {
-  if (viewKeyShown) invoke("window_hide_from_capture", { hidden: false }).catch(() => {});
   viewKeyShown = false;
   $("biz-viewkey-text").textContent = "";
   $("biz-viewkey-text").hidden = true;
@@ -3259,6 +3309,7 @@ function hideViewKey() {
   $("viewkey-text").textContent = "";
   $("viewkey-text").hidden = true;
   $("viewkey-toggle").textContent = "Show viewing key";
+  guardCapture();
 }
 
 /// The viewing key after the keys, as text (and a QR code on Business);
@@ -3273,10 +3324,10 @@ async function showViewKey(where) {
   try {
     const typed = await askKeys("Confirm it's you", "Whoever has the viewing key sees every payment, past and future.", { action: "Show the key" });
     const [key, qr] = await invoke("wallet_viewing_key", { typed: typedOnly(typed) });
-    await invoke("window_hide_from_capture", { hidden: true }).catch(() => {});
     viewKeyShown = true;
     $(ids.text).textContent = key;
     $(ids.text).hidden = false;
+    guardCapture();
     if (ids.qr) {
       $(ids.qr).src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(qr);
       $(ids.qr).hidden = false;

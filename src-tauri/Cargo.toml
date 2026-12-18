@@ -16,7 +16,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 lockit-auth = { path = "../crates/lockit-auth" }
 lockit-node = { path = "../crates/lockit-node" }
-lockit-tor = { path = "../crates/lockit-tor" }
+lockit-tor = { path = "../crates/lockit-tor", optional = true }
 lockit-wallet = { path = "../crates/lockit-wallet" }
 secrecy = "0.8"
 tokio = { version = "1", features = ["rt-multi-thread", "time"] }
@@ -40,3 +40,7 @@ windows = { version = "0.61", features = [
     "Win32_System_Power",
     "Win32_System_SystemInformation",
 ] }
+
+[features]
+# Go Max phone access over Tor (in-process Arti). Off: no phone app pairs yet.
+phone-access = ["dep:lockit-tor"]

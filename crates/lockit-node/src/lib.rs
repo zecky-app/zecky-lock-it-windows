@@ -32,6 +32,7 @@ pub mod data_use;
 pub mod db_upgrade;
 mod error;
 mod layout;
+pub mod pinned;
 pub mod process;
 mod rpc;
 pub mod rules;

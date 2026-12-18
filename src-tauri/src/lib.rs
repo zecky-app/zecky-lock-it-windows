@@ -1,19 +1,15 @@
 //! Zecky Lock it for Windows: the app shell.
 //!
-//! This build holds two things:
-//!
-//! * the lock: setting up a lock with one to three keys, and opening it
-//!   again. It protects a random *practice secret*, so the keys can be tried
-//!   on a real PC without risk;
-//! * Go Max: starting, watching and stopping the owner's own pruned node
-//!   (see `go_max`).
-//!
-//! There is no wallet and there are no funds in this build.
+//! It holds the wallet (`wallet`): the lock with one to three keys, the
+//! sealed 24 words, sync, sending and the time lock (`rules`), and Go Max,
+//! the owner's own pruned node (`go_max`).
 //!
 //! Rules this file keeps:
 //!
-//! * The window only draws. Secrets never cross into it: commands return a
-//!   short fingerprint, never the secret itself.
+//! * The window draws and asks. Secrets cross into it only to be shown:
+//!   the 24 words (new, or "Show the words") and the viewing key, after the
+//!   keys and the time lock, with the window hidden from screen capture.
+//!   Everything else returns summaries, never a secret.
 //! * System prompts (Windows Hello, "touch your security key") block, so
 //!   they run on a worker thread and never freeze the window.
 
@@ -26,17 +22,9 @@ mod sealit;
 mod updates;
 mod wallet;
 
-use std::{fs, path::PathBuf};
-
-use lockit_auth::{
-    keys::passphrase::PassphraseKey, KeyDescriptor, KeyKind, KeySource, Secret, Vault,
-};
+use lockit_auth::{keys::passphrase::PassphraseKey, KeyKind, KeySource};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
-use tauri::{AppHandle, Manager, WebviewWindow};
-use zeroize::Zeroizing;
-
-const VAULT_FILE: &str = "practice-lock.json";
+use tauri::{Manager, WebviewWindow};
 
 /// Which kinds of key this computer can use.
 #[derive(Serialize)]
@@ -53,13 +41,6 @@ pub(crate) struct KeySummary {
     pub(crate) label: String,
 }
 
-/// The lock as the window shows it.
-#[derive(Serialize)]
-struct LockState {
-    exists: bool,
-    keys: Vec<KeySummary>,
-}
-
 /// One key the owner chose while setting up.
 #[derive(Deserialize)]
 pub(crate) struct ChosenKey {
@@ -67,14 +48,6 @@ pub(crate) struct ChosenKey {
     pub(crate) label: String,
     /// Only for a passphrase key.
     pub(crate) passphrase: Option<String>,
-}
-
-/// What the window gets back after the lock opened.
-#[derive(Serialize)]
-struct Opened {
-    /// First 8 hex characters of SHA-256 of the practice secret: enough to
-    /// see that the same secret came back, useless for anything else.
-    fingerprint: String,
 }
 
 /// An error as the window shows it.
@@ -108,28 +81,6 @@ impl From<lockit_wallet::Error> for Problem {
 }
 
 pub(crate) type CommandResult<T> = Result<T, Problem>;
-
-fn vault_path(app: &AppHandle) -> CommandResult<PathBuf> {
-    let dir = app
-        .path()
-        .app_local_data_dir()
-        .map_err(|e| problem(format!("the app's data folder could not be found: {e}")))?;
-    fs::create_dir_all(&dir).map_err(|e| problem(format!("the app's data folder could not be created: {e}")))?;
-    Ok(dir.join(VAULT_FILE))
-}
-
-fn read_vault(app: &AppHandle) -> CommandResult<Option<Vault>> {
-    let path = vault_path(app)?;
-    match fs::read_to_string(&path) {
-        Ok(json) => Ok(Some(Vault::from_json(&json)?)),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(problem(format!("the lock file could not be read: {e}"))),
-    }
-}
-
-fn fingerprint(secret: &[u8]) -> String {
-    Sha256::digest(secret).iter().take(4).map(|byte| format!("{byte:02x}")).collect()
-}
 
 /// The raw handle of the app window, so system prompts appear above it.
 #[cfg(windows)]
@@ -185,117 +136,6 @@ async fn availability() -> Availability {
     .unwrap_or(Availability { device_hello: false, security_key: false, passphrase: true })
 }
 
-#[tauri::command]
-fn lock_state(app: AppHandle) -> CommandResult<LockState> {
-    let keys = read_vault(&app)?
-        .map(|vault| {
-            vault
-                .keys
-                .iter()
-                .map(|key| KeySummary { kind: key.kind, label: key.label.clone() })
-                .collect::<Vec<_>>()
-        });
-    Ok(LockState { exists: keys.is_some(), keys: keys.unwrap_or_default() })
-}
-
-/// Sets up a practice lock with the chosen keys and seals a random secret.
-#[tauri::command]
-async fn create_practice_lock(
-    app: AppHandle,
-    window: WebviewWindow,
-    keys: Vec<ChosenKey>,
-) -> CommandResult<Opened> {
-    if read_vault(&app)?.is_some() {
-        return Err(problem("a practice lock already exists. Remove it first."));
-    }
-    let path = vault_path(&app)?;
-    #[cfg(windows)]
-    let handle = raw_window_handle(&window);
-    #[cfg(not(windows))]
-    let handle = {
-        let _ = &window;
-        0
-    };
-
-    tauri::async_runtime::spawn_blocking(move || -> CommandResult<Opened> {
-        let mut enrolled: Vec<(KeyDescriptor, Secret)> = Vec::with_capacity(keys.len());
-        for chosen in &keys {
-            let mut source = source_for(chosen.kind, chosen.passphrase.as_deref(), handle)?;
-            enrolled.push(source.enroll(chosen.label.trim())?);
-        }
-
-        let secret = Secret::random()?;
-        let vault = Vault::seal(secret.expose(), enrolled)?;
-        fs::write(&path, vault.to_json()?)
-            .map_err(|e| problem(format!("the lock file could not be saved: {e}")))?;
-        Ok(Opened { fingerprint: fingerprint(secret.expose()) })
-    })
-    .await
-    .map_err(|e| problem(format!("setting up the lock stopped unexpectedly: {e}")))?
-}
-
-/// Opens the lock by asking each of its keys in turn.
-#[tauri::command]
-async fn open_lock(
-    app: AppHandle,
-    window: WebviewWindow,
-    passphrase: Option<String>,
-) -> CommandResult<Opened> {
-    let vault = read_vault(&app)?.ok_or_else(|| problem("there is no lock yet"))?;
-    #[cfg(windows)]
-    let handle = raw_window_handle(&window);
-    #[cfg(not(windows))]
-    let handle = {
-        let _ = &window;
-        0
-    };
-
-    tauri::async_runtime::spawn_blocking(move || -> CommandResult<Opened> {
-        let passphrase = passphrase.map(Zeroizing::new);
-        let secret = vault.open_with(|descriptor| {
-            let mut source = source_for(
-                descriptor.kind,
-                passphrase.as_ref().map(|text| text.as_str()),
-                handle,
-            )?;
-            source.unlock(descriptor)
-        })?;
-        Ok(Opened { fingerprint: fingerprint(&secret) })
-    })
-    .await
-    .map_err(|e| problem(format!("opening the lock stopped unexpectedly: {e}")))?
-}
-
-/// Removes the practice lock and, on Windows, its Hello key.
-///
-/// The lock file is renamed, not erased, so a slip can be undone by hand.
-#[tauri::command]
-async fn remove_practice_lock(app: AppHandle) -> CommandResult<()> {
-    let Some(vault) = read_vault(&app)? else {
-        return Ok(());
-    };
-    let path = vault_path(&app)?;
-    let retired = path.with_extension("removed.json");
-    fs::rename(&path, &retired).map_err(|e| problem(format!("the lock file could not be set aside: {e}")))?;
-
-    #[cfg(windows)]
-    {
-        // On a worker thread, for the same reason as `availability`.
-        let hello_keys: Vec<_> =
-            vault.keys.iter().filter(|key| key.kind == KeyKind::DeviceHello).cloned().collect();
-        let _ = tauri::async_runtime::spawn_blocking(move || {
-            for key in &hello_keys {
-                // Best effort: a Hello key that is already gone is not a problem.
-                let _ = lockit_auth::keys::windows_hello::WindowsHelloKey::forget(key);
-            }
-        })
-        .await;
-    }
-    #[cfg(not(windows))]
-    let _ = vault;
-    Ok(())
-}
-
 /// Starts the app.
 pub fn run() {
     let app = tauri::Builder::default()
@@ -347,10 +187,6 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             availability,
-            lock_state,
-            create_practice_lock,
-            open_lock,
-            remove_practice_lock,
             wallet::wallet_overview,
             wallet::wallet_new_words,
             wallet::wallet_use_words,
@@ -371,6 +207,7 @@ pub fn run() {
             wallet::wallet_prepare,
             wallet::wallet_open_lock,
             wallet::wallet_close_lock,
+            wallet::wallet_send_screen,
             wallet::wallet_send,
             wallet::wallet_send_again,
             wallet::wallet_sync_now,

@@ -4,7 +4,7 @@ SetCompressor /SOLID lzma
 !include "MUI2.nsh"
 
 !define NAME "Zecky Lock it"
-!define VERSION "0.1.0-beta.15"
+!define VERSION "0.1.0-beta.16"
 !define PUBLISHER "Zecky"
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\ZeckyLockIt"
 
@@ -39,6 +39,7 @@ VIAddVersionKey "LegalCopyright" "Zecky"
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
+!define MUI_UNCONFIRMPAGE_TEXT_TOP "Lock it will be removed. Your wallet folder stays: $LOCALAPPDATA\app.zecky.lockit (your sealed words, the wallet's history and Go Max's data). Delete that folder yourself only after your 24 words are safe on paper."
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"

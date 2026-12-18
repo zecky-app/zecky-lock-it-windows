@@ -278,6 +278,17 @@ pub fn may_open(app: &AppHandle) -> CommandResult<()> {
     }
 }
 
+/// Refuses to show the 24 words or the viewing key while the time lock says
+/// no: they open the wallet as surely as the lock does, so the same wait
+/// applies (audit LW-01). Breaking the glass is the way round it.
+pub fn may_reveal(app: &AppHandle, what: &str) -> CommandResult<()> {
+    match current_phase(app)? {
+        Phase::Off | Phase::Ready { .. } => Ok(()),
+        Phase::Waiting { .. } => Err(problem(format!("the time lock is still running; {what} can be shown once the wait is over"))),
+        Phase::NotAsked => Err(problem(format!("the time lock is on: ask to open the lock first, and {what} can be shown once the wait is over"))),
+    }
+}
+
 /// Everything the screens need about the lock's rules.
 #[derive(Serialize)]
 pub struct RulesView {
@@ -460,7 +471,7 @@ pub async fn break_glass(app: AppHandle, window: WebviewWindow, slot: State<'_, 
     state.legacy_pending = None;
     state.log.insert(0, LogEntry { at: now(), text: format!("Opened past a {} time lock · time lock off", label(was).to_lowercase()) });
     save_state(&app, &state)?;
-    crate::wallet::set_opened(&slot, opened.phrase);
+    crate::wallet::set_opened(&app, &slot, opened.phrase);
     Ok(())
 }
 

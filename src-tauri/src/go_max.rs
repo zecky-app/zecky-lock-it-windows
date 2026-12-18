@@ -16,13 +16,47 @@ use std::sync::{
 use lockit_node::rules::{pace, support, words};
 use lockit_node::data_use::{self, DataUse};
 use lockit_node::{GoMax, GoMaxSettings, NodeLayout, NodePrograms, NodeStatus};
+#[cfg(feature = "phone-access")]
 use lockit_tor::{OnionAccess, OnionState};
+#[cfg(not(feature = "phone-access"))]
+use phone_off::{OnionAccess, OnionState};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 /// Whether Go Max opens phone access over Tor. Off since beta 2: no phone app
 /// pairs with it yet, so it would only be an open door with no use.
 const PHONE_ACCESS: bool = false;
+
+/// Without the `phone-access` feature the in-process Tor (Arti 0.44) is not
+/// built into the app at all: no code, no attack surface, no advisories from
+/// it (audit LW-21). Sending over Tor uses the shipped arti.exe instead
+/// (`onion_gateway`). These stand-ins keep the page's shape.
+#[cfg(not(feature = "phone-access"))]
+mod phone_off {
+    use std::path::Path;
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+    #[serde(rename_all = "snake_case")]
+    pub enum OnionState {
+        Unreachable,
+    }
+
+    pub struct OnionAccess(());
+
+    impl OnionAccess {
+        #[allow(dead_code)]
+        pub fn start(_state: &Path, _cache: &Path, _port: u16) -> Result<Self, String> {
+            Err("phone access is not part of this build".into())
+        }
+        pub fn address(&self) -> &str {
+            ""
+        }
+        pub fn state(&self) -> OnionState {
+            OnionState::Unreachable
+        }
+        pub fn stop(self) {}
+    }
+}
 
 /// Phone access over Tor, as the page shows it.
 #[derive(Clone, Serialize)]
@@ -409,6 +443,10 @@ pub fn go_max_set_data_drive(app: AppHandle, slot: State<'_, GoMaxSlot>, root: S
         done(&slot);
         return Ok(());
     }
+    if let Err(error) = crate::machine::guard_data_dir(&app, &to) {
+        done(&slot);
+        return Err(error);
+    }
     let has_data = from.exists() && data_use::folder_size(&from) > 0;
     if !has_data || mode == "fresh" {
         let result = if has_data { std::fs::remove_dir_all(&from) } else { Ok(()) };
@@ -494,27 +532,14 @@ fn copy_tree(from: &std::path::Path, to: &std::path::Path, progress: &mut impl F
     Ok(())
 }
 
-/// The SHA-256 of a file, as lowercase hex.
-fn sha256_hex(path: &std::path::Path) -> Option<String> {
-    use sha2::{Digest, Sha256};
-    use std::io::Read;
-    let mut file = std::fs::File::open(path).ok()?;
-    let mut hasher = Sha256::new();
-    let mut buf = vec![0u8; 1 << 20];
-    loop {
-        let n = file.read(&mut buf).ok()?;
-        if n == 0 {
-            break;
-        }
-        hasher.update(&buf[..n]);
-    }
-    Some(hasher.finalize().iter().map(|b| format!("{b:02x}")).collect())
-}
-
-/// Only the zakurad.exe and zainod.exe this build ships are started.
-fn programs_are_shipped(programs: &NodePrograms) -> bool {
-    sha256_hex(&programs.zakurad).as_deref() == Some(support::ZAKURAD_SHA256)
-        && sha256_hex(&programs.zainod).as_deref() == Some(support::ZAINOD_SHA256)
+/// Only the zakurad.exe and zainod.exe this build ships are started. Both
+/// are held open (no writing, renaming or deleting) from the check until
+/// they have started, so they cannot be swapped in between (audit LW-13).
+fn hold_shipped_programs(programs: &NodePrograms) -> Option<[lockit_node::pinned::PinnedProgram; 2]> {
+    use lockit_node::pinned::PinnedProgram;
+    let zakurad = PinnedProgram::checked(&programs.zakurad, support::ZAKURAD_SHA256).ok()??;
+    let zainod = PinnedProgram::checked(&programs.zainod, support::ZAINOD_SHA256).ok()??;
+    Some([zakurad, zainod])
 }
 
 fn installed(app: &AppHandle) -> bool {
@@ -655,9 +680,13 @@ pub(crate) fn start(app: &AppHandle) -> Result<(), String> {
             return Err(error);
         }
     };
-    if !programs_are_shipped(&programs) {
+    let Some(held) = hold_shipped_programs(&programs) else {
         slot.busy.store(false, Ordering::SeqCst);
         return Err(words::NODE_NOT_SHIPPED.into());
+    };
+    if let Err(error) = crate::machine::guard_data_dir(&app, &crate::machine::data_dir(&app)) {
+        slot.busy.store(false, Ordering::SeqCst);
+        return Err(error);
     }
     let layout = match layout(&app) {
         Ok(layout) => layout,
@@ -679,6 +708,8 @@ pub(crate) fn start(app: &AppHandle) -> Result<(), String> {
             set(&slot.step, Some(step.to_owned()));
             let _ = handle.emit("go-max", step);
         });
+        // Both programs are running (or did not start): let go of them.
+        drop(held);
         match started {
             Ok(()) => {
                 // Phone access over Tor. Off until phone pairing exists:

@@ -18,7 +18,7 @@ window.__calls = [];
     settings: { server: m.server || null, tor: true, wait: 0, ask_on_start: false, current: m.current, names: {}, order: [], hidden: m.hidden },
     wallets: m.wallets,
   });
-  window.__TAURI__ = { event: { listen: async () => () => {} }, core: { invoke: async (cmd, args) => {
+  window.__TAURI__ = { event: { listen: async (name, fn) => { (window.__listeners = window.__listeners || {})[name] = fn; return () => {}; } }, core: { invoke: async (cmd, args) => {
     window.__calls.push([cmd, args]);
     switch (cmd) {
       case "wallet_overview": return overview();
@@ -47,7 +47,9 @@ window.__calls = [];
         return "watch-1";
       }
       case "wallet_export_csv": m.lastExport = args; return m.exportResult === undefined ? ["zecky-this-pc-2026-11-25.csv", Boolean(m.mayMiss)] : m.exportResult;
-      case "wallet_viewing_key": return ["uview1shopkeyfortheTest", "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'/>"];
+      // Rust takes the window out of capture before it hands a secret over.
+      case "wallet_show_words": (m.capture = m.capture || []).push(true); return Array.from({ length: 24 }, (_, i) => "word" + (i + 1));
+      case "wallet_viewing_key": (m.capture = m.capture || []).push(true); return ["uview1shopkeyfortheTest", "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'/>"];
       case "window_hide_from_capture": (m.capture = m.capture || []).push(args.hidden); return null;
       case "sealit_pair": m.lastPair = args.start; return "ks-1";
       case "camera_state": m.cameraAsked = args.window; return m.cameraText || "Not asked yet";

@@ -419,3 +419,46 @@ mod log_tests {
         assert_eq!(stray_settings(keys.into_iter()), ["RUST_LOG", "rust_log", "ZAINO_X"].map(std::ffi::OsString::from));
     }
 }
+
+/// The process listening on 127.0.0.1:`port` (or on all addresses), if
+/// any. Lock it only reads from Go Max's wallet port when its own Zaino
+/// holds it, so another program that took the port first is never trusted
+/// (audit LW-14).
+#[cfg(windows)]
+pub fn listener_pid(port: u16) -> Option<u32> {
+    use windows::Win32::NetworkManagement::IpHelper::{GetExtendedTcpTable, MIB_TCPROW_OWNER_PID, TCP_TABLE_OWNER_PID_LISTENER};
+    const AF_INET: u32 = 2;
+    let mut size = 0u32;
+    // SAFETY: a size query with no buffer.
+    unsafe { GetExtendedTcpTable(None, &mut size, false, AF_INET, TCP_TABLE_OWNER_PID_LISTENER, 0) };
+    if size == 0 {
+        return None;
+    }
+    // u32s keep the table aligned for its rows.
+    let mut buf = vec![0u32; (size as usize).div_ceil(4) + 1];
+    size = (buf.len() * 4) as u32;
+    // SAFETY: `buf` holds `size` bytes.
+    let status = unsafe { GetExtendedTcpTable(Some(buf.as_mut_ptr().cast()), &mut size, false, AF_INET, TCP_TABLE_OWNER_PID_LISTENER, 0) };
+    if status != 0 {
+        return None;
+    }
+    let count = buf[0] as usize;
+    let rows_bytes = (buf.len() - 1) * 4;
+    if count * std::mem::size_of::<MIB_TCPROW_OWNER_PID>() > rows_bytes {
+        return None;
+    }
+    // SAFETY: the table is `count` rows after the u32 count, checked above.
+    let rows = unsafe { std::slice::from_raw_parts(buf.as_ptr().add(1).cast::<MIB_TCPROW_OWNER_PID>(), count) };
+    rows.iter().find_map(|row| {
+        let row_port = u16::from_be((row.dwLocalPort & 0xffff) as u16);
+        let addr = u32::from_be(row.dwLocalAddr);
+        (row_port == port && (addr == 0x7f00_0001 || addr == 0)).then_some(row.dwOwningPid)
+    })
+}
+
+/// Elsewhere (the Mac and Linux builds of this crate are for tests only):
+/// unknown, so nothing is refused.
+#[cfg(not(windows))]
+pub fn listener_pid(_port: u16) -> Option<u32> {
+    None
+}
