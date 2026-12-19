@@ -48,12 +48,19 @@ impl NodeStatus {
     /// by the block time) runs a few blocks ahead since NU7's 25-second
     /// blocks, because miners' timestamps lag; it counts only when nothing
     /// else is known, and then with a margin of eight blocks.
+    ///
+    /// With nothing heard from a wallet server yet (just after a restart, or
+    /// while the server can't be reached), the headers alone are not enough:
+    /// a node that was off for a day reports headers equal to its own old
+    /// height until its peers tell it more, and Lock it would read new
+    /// payments late from it. Then the estimate has to agree too.
     pub fn caught_up(&self, heard: u32) -> bool {
+        let estimate_agrees = self.estimated_height == 0 || self.height.saturating_add(8) >= self.estimated_height;
         let reference = self.headers.max(heard);
         if reference > 0 {
-            return self.height.saturating_add(2) >= reference;
+            return self.height.saturating_add(2) >= reference && (heard > 0 || estimate_agrees);
         }
-        self.estimated_height > 0 && self.height.saturating_add(8) >= self.estimated_height
+        self.estimated_height > 0 && estimate_agrees
     }
 }
 
@@ -80,6 +87,18 @@ mod caught_up_tests {
     fn the_wallet_server_counts() {
         assert!(!status(3_590_000, 3_590_000, 0).caught_up(3_590_005));
         assert!(status(3_590_000, 3_590_000, 0).caught_up(3_590_002));
+    }
+
+    #[test]
+    fn after_a_restart_a_node_a_day_behind_is_not_caught_up() {
+        // 19 Dec (Mac build 24): off for a day, headers still equal to its own
+        // old height, nothing heard from a wallet server yet. 25-second
+        // blocks: a day is about 3,456 blocks.
+        assert!(!status(3_690_000, 3_690_000, 3_693_456).caught_up(0));
+        // Once a wallet server has been heard, that decides.
+        assert!(!status(3_690_000, 3_690_000, 3_693_456).caught_up(3_693_450));
+        // At the tip, with the estimate a few blocks ahead: caught up.
+        assert!(status(3_693_450, 3_693_450, 3_693_454).caught_up(0));
     }
 
     #[test]
