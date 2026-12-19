@@ -374,6 +374,7 @@ fn set_up_to_date(app: &AppHandle, server: &Server, older: bool) {
 }
 
 fn set_sync(app: &AppHandle, state: &str, server: &Server, problem: Option<String>) {
+    let problem = problem.map(|text| lockit_node::rules::words::problem_line(&text));
     let slot = app.state::<WalletSlot>();
     if let (Some(message), Ok(mut list)) = (problem.as_ref(), slot.problems.lock()) {
         // The same message again within a minute is the same problem.

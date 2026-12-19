@@ -617,6 +617,39 @@ mod send_rule_tests {
 
 /// The words, the same as on Lock it Mac (Windows: "this PC").
 pub mod words {
+    /// A sync problem as Recent problems shows it, as on Lock it Mac (build
+    /// 24): the engine's own words, so the cause is named, but on one line,
+    /// at most 240 characters, and with any run of 24 or more letters and
+    /// digits that holds a digit replaced by "…" (addresses, keys, onion
+    /// names, transaction IDs). Kept in memory only, never in a file.
+    pub fn problem_line(text: &str) -> String {
+        const LONGEST: usize = 240;
+        let one_line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        let mut out = String::with_capacity(one_line.len());
+        let mut run = String::new();
+        let flush = |run: &mut String, out: &mut String| {
+            if run.chars().count() >= 24 && run.chars().any(|c| c.is_ascii_digit()) {
+                out.push('…');
+            } else {
+                out.push_str(run);
+            }
+            run.clear();
+        };
+        for c in one_line.chars() {
+            if c.is_ascii_alphanumeric() {
+                run.push(c);
+            } else {
+                flush(&mut run, &mut out);
+                out.push(c);
+            }
+        }
+        flush(&mut run, &mut out);
+        if out.chars().count() > LONGEST {
+            out = out.chars().take(LONGEST - 1).collect::<String>() + "…";
+        }
+        out
+    }
+
     /// Go Max's programs differ from the ones this Lock it was built with.
     pub const NODE_NOT_SHIPPED: &str = "Go Max's node programs don't match this version of Lock it, so they were not started. Reinstall Lock it from zecky.app/windows.html.";
 
@@ -855,6 +888,37 @@ pub mod words {
             "This node version follows the Zcash chain up to block {}, and the network is now past it. Go Max carries on after an update of Lock it; the node's data is kept. Your Zcash is not affected. Get the new version at zecky.app/windows.html.",
             grouped(super::support::STOP_HEIGHT)
         )
+    }
+}
+
+#[cfg(test)]
+mod problem_line_tests {
+    use super::words::problem_line;
+
+    #[test]
+    fn names_the_cause_on_one_line() {
+        let text = "the server did not answer: serviceFetchUTXOsFailed\n  status: Unavailable, message: \"Transport became inactive\"";
+        assert_eq!(
+            problem_line(text),
+            "the server did not answer: serviceFetchUTXOsFailed status: Unavailable, message: \"Transport became inactive\""
+        );
+    }
+
+    #[test]
+    fn hides_addresses_keys_onions_and_txids() {
+        let onion = format!("{}2.onion", "a".repeat(55));
+        let txid = "0123456789abcdef".repeat(4);
+        let line = problem_line(&format!("could not reach {onion}:443 for {txid}"));
+        assert_eq!(line, "could not reach ….onion:443 for …");
+        // Long words without a digit stay: they are words, not secrets.
+        assert_eq!(problem_line("serviceFetchUTXOsFailedBecauseTransport"), "serviceFetchUTXOsFailedBecauseTransport");
+    }
+
+    #[test]
+    fn at_most_240_characters() {
+        let line = problem_line(&"word ".repeat(100));
+        assert_eq!(line.chars().count(), 240);
+        assert!(line.ends_with('…'));
     }
 }
 
