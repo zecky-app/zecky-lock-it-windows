@@ -13,19 +13,19 @@
 /// then; the Go Max page says up to which block. At the stop it asks: a
 /// public server, or wait. Never by itself.
 pub mod support {
-    /// `MAINNET_EOS_HEIGHT` of Zakura 1.10.0 (1.9.0 to 1.8.9 stopped at
+    /// `MAINNET_EOS_HEIGHT` of Zakura 1.10.2, the same as 1.10.0 (1.9.0 to 1.8.9 stopped at
     /// 3,643,309). The date it is reached depends on block times, so the
     /// height is what counts: ship the next Zakura before it.
     pub const STOP_HEIGHT: u32 = 3_728_739;
     /// SHA-256 of `node\zainod.exe`: Zaino 0.12.0 (tag zainod-0.12.0),
     /// unchanged, the wallet service in front of Go Max.
     pub const ZAINOD_SHA256: &str = "699506cd53535288c9d5cd05c4e4beffd687907a3604fd53db59dc7411450640";
-    /// SHA-256 of `node\arti.exe`: Arti 2.8.0 (crates.io, --locked,
+    /// SHA-256 of `node\arti.exe`: Arti 2.9.0 (crates.io, --locked,
     /// onion services), the gateway for reading from an onion server.
-    pub const ARTI_SHA256: &str = "2380b1568ca4c6b8f21d035a35451167fc1aedb2055a510563b3cb7f24d73730";
-    /// The bundled zakurad.exe (Zakura 1.10.0, `--features sprout`), whose
+    pub const ARTI_SHA256: &str = "5803bb9ca6d4ced0de4e423c5c577fa26cac8932a1aac20de4ee1c7ad7931c26";
+    /// The bundled zakurad.exe (Zakura 1.10.2, `--features sprout`), whose
     /// stop is [`STOP_HEIGHT`]: the two change together.
-    pub const ZAKURAD_SHA256: &str = "8bcfc50586f64802e69b928c974fe09d0fbb5c134e535118b64ea9904464c93e";
+    pub const ZAKURAD_SHA256: &str = "cf073b3c20e89bd6b3128f4161eef186e8a747311a76f72c1c682e11e60a3be3";
     /// The stop's day, for the texts.
     pub const STOP_DAY: &str = "29 Dec";
     /// The short break: Lock it asks once, 48 hours of blocks before the
@@ -1048,7 +1048,7 @@ mod tests {
     fn the_stop_block_is_zakuras() {
         assert_eq!(STOP_HEIGHT, 3_728_739);
         assert_eq!(support::ZAKURAD_SHA256.len(), 64);
-        assert!(support::ZAKURAD_SHA256.starts_with("8bcfc505"));
+        assert!(support::ZAKURAD_SHA256.starts_with("cf073b3c"));
         // Before the stop: the owner's calm line (from the beta 9 bug fix).
         assert_eq!(words::support_notice(support::State::Fine, "Dec 10"), Some(words::update_follows()));
         assert_eq!(words::support_notice(support::State::Soon { at: NOW }, "Dec 10"), Some(words::update_follows()));
@@ -1163,7 +1163,7 @@ mod tests {
 
     /// The short break (owner's plan, 4 Dec): ask once from 48 hours of
     /// blocks before it, switch from about an hour before it. With Zakura
-    /// 1.10.0 and Zaino 0.12.0 the break is the stop (3,728,739): both know NU8.
+    /// 1.10.2 and Zaino 0.12.0 the break is the stop (3,728,739): both know NU8.
     #[test]
     fn break_phases_at_the_owners_blocks() {
         use support::{break_phase, break_point, Break};

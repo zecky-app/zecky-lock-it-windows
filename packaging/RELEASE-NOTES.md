@@ -22,16 +22,16 @@ Install it over beta 15: your wallet and Go Max's data stay. From beta 14 or old
 SHA-256 (the same as in `SHA256SUMS.txt`):
 
 ```
-a5926e66ea7ec0421751363db6decbcca49e375da02f352751e4f40b86c48e01  ZeckyLockIt-0.1.0-beta.16-setup.exe
-ad69ff33ae6c5ea2fc0ecaff2a108e16a7c4131e72a970d909a63c856cd4934c  ZeckyLockIt-0.1.0-beta.16-portable.zip
+60b30fb7c23f2f32181bd21553f1235d51bfe82fd6c5da923b614bc88fe4cc41  ZeckyLockIt-0.1.0-beta.16-setup.exe
+66054f7793d2dcc5a559dfc816c981010044f5f0826407cce98a449aff5dcb91  ZeckyLockIt-0.1.0-beta.16-portable.zip
 ```
 
 Node programs inside (Lock it checks these before it starts them):
 
 ```
-8bcfc50586f64802e69b928c974fe09d0fbb5c134e535118b64ea9904464c93e  node/zakurad.exe  (Zakura 1.10.0)
+cf073b3c20e89bd6b3128f4161eef186e8a747311a76f72c1c682e11e60a3be3  node/zakurad.exe  (Zakura 1.10.2)
 699506cd53535288c9d5cd05c4e4beffd687907a3604fd53db59dc7411450640  node/zainod.exe   (Zaino 0.12.0 + zaino-patches)
-2380b1568ca4c6b8f21d035a35451167fc1aedb2055a510563b3cb7f24d73730  node/arti.exe     (Arti 2.8.0)
+5803bb9ca6d4ced0de4e423c5c577fa26cac8932a1aac20de4ee1c7ad7931c26  node/arti.exe     (Arti 2.9.0)
 ```
 
 Needs Windows 10 (1903+) or 11, x64. Go Max needs about 30 GB free.
@@ -66,8 +66,16 @@ what we found.
   test lock is gone: less code in the app.
 - Library updates: serde_json 1.0.157, url 2.5.9, cookie 0.18.4.
 - The uninstaller now says your wallet folder stays.
-- Go Max is unchanged: Zakura 1.10.0 (stop block 3,728,739) and Zaino 0.12.0 with
-  zaino-patches 0001-0004.
+- **Go Max no longer trusts a node that is behind after a restart.** Until a server has
+  answered, the node's own estimate of the newest block has to agree too, so new
+  payments are read from your server while the node catches up.
+- **Recent problems names the cause** in the engine's own words: one line, at most 240
+  characters, with addresses, keys, onion names and transaction IDs left out. Kept in
+  memory only.
+- **Zakura 1.10.2** for Go Max (same stop block, 3,728,739; adds support for a possible
+  shielded-pool freeze, with no freeze height set, so nothing changes in practice), and
+  **Arti 2.9.0** for Tor. Zaino 0.12.0 with zaino-patches 0001-0004, unchanged. Both new
+  programs are reproducible builds: see docs/REPRODUCIBLE-WINDOWS.md.
 
 ## What's new in beta 15 (bug fix: sending after NU8)
 

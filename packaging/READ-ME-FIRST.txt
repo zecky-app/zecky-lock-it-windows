@@ -13,9 +13,9 @@ Keep this folder together:
   Zecky Lock it.exe      the app
   WebView2Loader.dll     must stay next to the app
   params\                the Sapling files a payment needs (from Zcash)
-  node\zakurad.exe       Zakura 1.10.0 (Go Max's node)
+  node\zakurad.exe       Zakura 1.10.2 (Go Max's node)
   node\zainod.exe        Zaino 0.12.0 (Go Max's wallet service)
-  node\arti.exe          Arti 2.8.0 (Tor: sending, prices and onion servers)
+  node\arti.exe          Arti 2.9.0 (Tor: sending, prices and onion servers)
 
 Needs: Windows 10 (1903 or later) or 11, x64, internet, Microsoft Edge
 WebView2 (already on almost every Windows 10/11 PC). Go Max needs about

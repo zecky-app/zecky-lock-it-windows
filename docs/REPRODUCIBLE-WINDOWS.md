@@ -6,15 +6,21 @@ bytes. Lock it checks each file's SHA-256 before it starts it.
 
 | Program | Source | SHA-256 (stripped, as shipped) |
 |---|---|---|
-| `zakurad.exe` | Zakura v1.10.0 (`01625f5a6801f764e83125d24d3645422e7009b1`), `--features sprout` | `8bcfc50586f64802e69b928c974fe09d0fbb5c134e535118b64ea9904464c93e` |
+| `zakurad.exe` | Zakura v1.10.2 (`7df154ade45dbe0f0f173d3c4ad4b96c97933aad`), `--features sprout` | `cf073b3c20e89bd6b3128f4161eef186e8a747311a76f72c1c682e11e60a3be3` |
 | `zainod.exe` | Zaino 0.12.0 (tag `zainod-0.12.0`, `daf93adb955dee6ad62e40df4d5da5a32a72d161`) + `zaino-patches/0001`–`0004` | `699506cd53535288c9d5cd05c4e4beffd687907a3604fd53db59dc7411450640` |
-| `arti.exe` | crates.io `arti@2.8.0`, `--locked`, features `onion-service-cli-extra,onion-service-service,static-sqlite` | `2380b1568ca4c6b8f21d035a35451167fc1aedb2055a510563b3cb7f24d73730` |
+| `arti.exe` | crates.io `arti@2.9.0` (crate sha256 `b82ab0706dc491be86057cea8831ac6ad373654cee6647399a4fa0c58d96fd5a`), `--locked`, features `onion-service-cli-extra,onion-service-service,static-sqlite` | `5803bb9ca6d4ced0de4e423c5c577fa26cac8932a1aac20de4ee1c7ad7931c26` |
 
-## What was tested (12 Dec 2026; zakurad 1.10.0 on 14 Dec 2026; zainod 0.12.0 on 17 Dec 2026)
+## What was tested (12 Dec 2026; zainod 0.12.0 on 17 Dec 2026; zakurad 1.10.2 and arti 2.9.0 on 19-20 Dec 2026)
 
 Each program was built twice on the same machine, in two folders whose paths
 differ in length (`…/ra/a` and `…/repro-second-folder-with-a-longer-path/b`).
 The stripped results were byte-for-byte identical, and contain no build path.
+
+`strip` writes a PE timestamp: from `SOURCE_DATE_EPOCH` when set, otherwise the
+clock. Since 20 Dec 2026 it is fixed per program (zakurad: the source commit's
+time; zainod: its `SOURCE_DATE_EPOCH`; arti: 1153704088, the file time inside every
+.crate). Before that, zakurad.exe 1.10.0 and arti.exe 2.8.0 carried the second they
+were stripped, so a rebuild matched them only with that timestamp set by hand.
 
 Not tested yet: a build on another machine by someone else. Until then, this is
 "reproducible on our build machine across folders", not more.

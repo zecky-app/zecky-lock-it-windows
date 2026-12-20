@@ -40,7 +40,7 @@ build_in() {   # $1 = work folder
   export CARGO_TARGET_DIR="$TGT"
   echo "== build in $W" >> "$LOG"
   if [ "$PROG" = arti ]; then
-    (cd "$SRC" && time cargo install arti@2.8.0 --locked -Zbuild-std=std,panic_abort --target x86_64-pc-windows-gnu --root "$W/inst" \
+    (cd "$SRC" && time cargo install arti@2.9.0 --locked -Zbuild-std=std,panic_abort --target x86_64-pc-windows-gnu --root "$W/inst" \
        --features onion-service-cli-extra,onion-service-service,static-sqlite) >> "$LOG" 2>&1 || return 1
     cp "$W/inst/bin/$BIN" "$OUT/$(basename "$W").exe"
   else
@@ -51,7 +51,15 @@ build_in() {   # $1 = work folder
 }
 
 build_in $EXP/ra/a && build_in $EXP/repro-second-folder-with-a-longer-path/b || { echo "exit=1" >> "$LOG"; exit 1; }
-for f in a b; do x86_64-w64-mingw32-strip -o "$OUT/$f-stripped.exe" "$OUT/$f.exe"; done
+# strip writes the PE timestamp, from SOURCE_DATE_EPOCH or else the clock, so it
+# is fixed here: zakurad the source commit's time, zainod its SOURCE_DATE_EPOCH,
+# arti the file time cargo gives every file in a .crate (1153704088).
+case "$PROG" in
+  zakurad) STRIP_EPOCH=$(git -C "$SRC0" log -1 --format=%ct) ;;
+  zainod)  STRIP_EPOCH=$SOURCE_DATE_EPOCH ;;
+  arti)    STRIP_EPOCH=1153704088 ;;
+esac
+for f in a b; do SOURCE_DATE_EPOCH=$STRIP_EPOCH x86_64-w64-mingw32-strip -o "$OUT/$f-stripped.exe" "$OUT/$f.exe"; done
 sha256sum "$OUT"/*.exe >> "$LOG"
 if cmp -s "$OUT/a-stripped.exe" "$OUT/b-stripped.exe"; then echo "SAME (stripped)" >> "$LOG"; else echo "DIFFERENT (stripped): $(cmp -l "$OUT/a-stripped.exe" "$OUT/b-stripped.exe" | wc -l) bytes" >> "$LOG"; fi
 echo "exit=0" >> "$LOG"
