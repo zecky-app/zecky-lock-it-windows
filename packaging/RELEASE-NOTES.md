@@ -1,10 +1,10 @@
-# Zecky Lock it for Windows 0.1.0 beta 16
+# Zecky Lock it for Windows 0.1.0 beta 17
 
 A calm, self-custody Zcash wallet for Windows, with Go Max: your own pruned Zcash
 node, optional, on your PC. Free and open source (Apache-2.0).
 **Beta: use small amounts only (under 0.1 ZEC).**
 
-Install it over beta 15: your wallet and Go Max's data stay. From beta 14 or older,
+Install it over beta 15 or 16: your wallet and Go Max's data stay. From beta 14 or older,
 **back up your wallet first**: on its first start the wallet file is upgraded (since beta
 15), and older versions can't open it afterwards (see beta 15 below).
 
@@ -12,8 +12,8 @@ Install it over beta 15: your wallet and Go Max's data stay. From beta 14 or old
 
 | File | What |
 |---|---|
-| `ZeckyLockIt-0.1.0-beta.16-setup.exe` | Installer. Per-user, no admin rights needed. |
-| `ZeckyLockIt-0.1.0-beta.16-portable.zip` | The same app as a folder: unzip and run `Zecky Lock it.exe`. |
+| `ZeckyLockIt-0.1.0-beta.17-setup.exe` | Installer. Per-user, no admin rights needed. |
+| `ZeckyLockIt-0.1.0-beta.17-portable.zip` | The same app as a folder: unzip and run `Zecky Lock it.exe`. |
 | `SHA256SUMS.txt`, `SHA256SUMS.txt.asc` | Checksums, and my signature on them. |
 | `zecky-release-key.asc` | My public signing key. Fingerprint: `5FAF 9FC6 6F04 5B5F 7148 4960 77EB 552B C4BF DDD8`. |
 
@@ -22,8 +22,8 @@ Install it over beta 15: your wallet and Go Max's data stay. From beta 14 or old
 SHA-256 (the same as in `SHA256SUMS.txt`):
 
 ```
-60b30fb7c23f2f32181bd21553f1235d51bfe82fd6c5da923b614bc88fe4cc41  ZeckyLockIt-0.1.0-beta.16-setup.exe
-66054f7793d2dcc5a559dfc816c981010044f5f0826407cce98a449aff5dcb91  ZeckyLockIt-0.1.0-beta.16-portable.zip
+31141603bd1df0f5823667e71af313e63454a2eacf2d4b1f6e2739f55898a79a  ZeckyLockIt-0.1.0-beta.17-setup.exe
+5d03bb9d812285d4362dd3ba57a84de61aef02930652af72a3a740aaa8a16e1f  ZeckyLockIt-0.1.0-beta.17-portable.zip
 ```
 
 Node programs inside (Lock it checks these before it starts them):
@@ -35,6 +35,26 @@ cf073b3c20e89bd6b3128f4161eef186e8a747311a76f72c1c682e11e60a3be3  node/zakurad.e
 ```
 
 Needs Windows 10 (1903+) or 11, x64. Go Max needs about 30 GB free.
+
+## What's new in beta 17 (the same fixes as Lock it for Mac build 25)
+
+- **Switching "Send payments over Tor" off asks your keys first.** While a payment still
+  waits for Tor, a warning comes first. There is no per-payment Tor switch any more:
+  Settings decide, as on the Mac.
+- **Choosing another server asks your keys first.**
+- **Removing any wallet asks your keys**, also a Seal it wallet or a watch wallet.
+- **Go Max after a long sleep:** while the node is more than 60 blocks behind, Lock it
+  reads from your server, also after a restart or a long sleep, until the node is up to
+  date.
+- **A new wallet's starting block** is never above what the clock allows, so a server
+  reporting a far-off height cannot start a wallet past its own payments.
+- **Multi-part QR codes** (Keystone, Cupcake) whose parts cannot hold the message they
+  announce are refused before reading.
+- **The receipt** shows what stays locked, every digit.
+- Go Max is unchanged: Zakura 1.10.2 (stop block 3,728,739; Zakura projects 29 Dec 2026),
+  Zaino 0.12.0 with zaino-patches 0001-0004, Arti 2.9.0. Zakura 1.10.3 has the same stop
+  block. Go Max needs a Zakura with a later stop block before then: it comes in an
+  update as soon as one is out.
 
 ## What's new in beta 16 (security fixes from our own review)
 
