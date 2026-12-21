@@ -430,7 +430,10 @@ pub const MAX_PARTS: u64 = 1000;
 pub const MAX_MESSAGE: u64 = 10 * 1024 * 1024;
 
 /// Refuses a part whose numbering ("n-m") or whose own header announces 0
-/// parts, more than 1,000 parts, or a message of 0 bytes or over 10 MB.
+/// parts, more than 1,000 parts, or a message of 0 bytes or over 10 MB, and
+/// one whose parts cannot hold the message it announces (parts × part size
+/// below the message length; Lock it Mac WP3-02: "1 part, 100 bytes" with
+/// 1 byte of data crashed the Mac's decoder).
 fn check_part_lengths(numbering: &str, text: &str) -> Result<()> {
     let refused = || bad("the moving code announces an impossible length");
     let (_, of) = numbering.split_once('-').ok_or_else(|| bad("the moving code's numbering"))?;
@@ -439,19 +442,27 @@ fn check_part_lengths(numbering: &str, text: &str) -> Result<()> {
         return Err(refused());
     }
     let (_, cbor) = ur::decode(text).map_err(|_| bad("the code is damaged"))?;
-    let (parts, length) = part_header(&cbor).ok_or_else(|| bad("the code is damaged"))?;
-    if !(1..=MAX_PARTS).contains(&parts) || !(1..=MAX_MESSAGE).contains(&length) {
+    let (parts, length, fragment) = part_header(&cbor).ok_or_else(|| bad("the code is damaged"))?;
+    if !(1..=MAX_PARTS).contains(&parts) || !(1..=MAX_MESSAGE).contains(&length) || fragment == 0 {
+        return Err(refused());
+    }
+    if parts.checked_mul(fragment).is_none_or(|room| room < length) {
         return Err(refused());
     }
     Ok(())
 }
 
-/// Part count and message length from a part's CBOR header:
-/// [sequence, part count, message length, checksum, data].
-fn part_header(cbor: &[u8]) -> Option<(u64, u64)> {
+/// Part count, message length and this part's data length from a part's
+/// CBOR header: [sequence, part count, message length, checksum, data].
+fn part_header(cbor: &[u8]) -> Option<(u64, u64, u64)> {
     fn uint(bytes: &[u8], at: &mut usize) -> Option<u64> {
+        head(bytes, at, 0)
+    }
+    // A CBOR head of major type `major` (0: number, 2: byte string): its value
+    // or length.
+    fn head(bytes: &[u8], at: &mut usize, major: u8) -> Option<u64> {
         let first = *bytes.get(*at)?;
-        if first >> 5 != 0 {
+        if first >> 5 != major {
             return None;
         }
         *at += 1;
@@ -474,7 +485,9 @@ fn part_header(cbor: &[u8]) -> Option<(u64, u64)> {
     let _sequence = uint(cbor, &mut at)?;
     let parts = uint(cbor, &mut at)?;
     let length = uint(cbor, &mut at)?;
-    Some((parts, length))
+    let _checksum = uint(cbor, &mut at)?;
+    let fragment = head(cbor, &mut at, 2)?;
+    Some((parts, length, fragment))
 }
 
 /// Collects scanned QR strings until the message is complete.
@@ -690,7 +703,20 @@ mod length_tests {
         }
         assert!(scan.receive("ur:zcash-pczt/1-0/lpad").is_err(), "0 parts in the numbering");
         assert!(scan.receive("ur:zcash-pczt/1-99999999/lpad").is_err(), "too many parts in the numbering");
-        assert_eq!(part_header(&[0x85, 1, 5, 25, 0x01, 0x00, 7]), Some((5, 256)));
+        assert_eq!(part_header(&[0x85, 1, 5, 25, 0x01, 0x00, 7, 0x42, b'a', b'b']), Some((5, 256, 2)));
+    }
+
+    /// Lock it Mac WP3-02: a part saying "1 part, 100 bytes" with a tiny bit
+    /// of data crashed the Mac's decoder. Here it is refused before decoding:
+    /// the parts cannot hold the message they announce.
+    #[test]
+    fn parts_too_small_for_their_message_are_refused() {
+        let mut scan = UrScan::new(UR_PCZT);
+        let error = scan.receive(&part(1, 1, 100)).unwrap_err().to_string();
+        assert!(error.contains("impossible length"), "{error}");
+        // 50 parts of 2 bytes hold 100 bytes: not refused for its lengths.
+        let error = UrScan::new(UR_PCZT).receive(&part(1, 50, 100)).err().map(|e| e.to_string()).unwrap_or_default();
+        assert!(!error.contains("impossible length"), "{error}");
     }
 
     #[test]
