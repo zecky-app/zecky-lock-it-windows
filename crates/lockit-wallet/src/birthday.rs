@@ -44,6 +44,30 @@ fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
+/// NU7's expected day, 5 Nov 2026, 12:00 UTC (as Lock it Mac's
+/// `Birthday.nu7Time`; the exact moment depends on the blocks).
+const NU7_TIME: i64 = 1_793_880_000;
+/// How far above the clock's estimate a reported height may be (Lock it
+/// Mac's `GoMaxSupport.plausibleMargin`).
+pub const PLAUSIBLE_MARGIN: u32 = 5_000;
+
+/// A rough chain height for `now` (Unix seconds), from the clock alone, as
+/// Lock it Mac's `Birthday.estimatedTip`.
+pub fn estimated_tip(now: i64) -> u32 {
+    if now >= NU7_TIME {
+        return (NU7_HEIGHT + (now - NU7_TIME) / 25) as u32;
+    }
+    (BLOSSOM_HEIGHT + (now - BLOSSOM_TIME).max(0) / 75).min(NU7_HEIGHT - 1) as u32
+}
+
+/// A height a server reported, never above the clock's estimate plus 5,000
+/// blocks (audit WP1-02, as Lock it Mac df076f4). Used as a new wallet's
+/// birthday and as the top of a restore's estimate: a server reporting a
+/// far-off height would otherwise start a wallet past its own payments.
+pub fn plausible_tip(reported: u32, now: i64) -> u32 {
+    reported.min(estimated_tip(now).saturating_add(PLAUSIBLE_MARGIN))
+}
+
 /// The block to start from for a wallet whose words were made in
 /// `year`/`month` (1 to 12), given the chain's tip and the time now (Unix
 /// seconds).
@@ -69,6 +93,21 @@ mod tests {
     fn the_calendar_is_right() {
         assert_eq!(days_from_civil(1970, 1, 1), 0);
         assert_eq!(days_from_civil(2019, 12, 11) * 86_400 + 18 * 3600, BLOSSOM_TIME);
+        assert_eq!(days_from_civil(2026, 11, 5) * 86_400 + 12 * 3600, NU7_TIME);
+    }
+
+    /// Audit WP1-02 (Lock it Mac df076f4): a server reporting a far-off
+    /// height cannot start a new wallet past its own payments.
+    #[test]
+    fn a_new_wallets_birthday_is_never_above_what_the_clock_allows() {
+        let now = NU7_TIME + 46 * 86_400;
+        let limit = estimated_tip(now) + PLAUSIBLE_MARGIN;
+        assert_eq!(plausible_tip(limit + 1_000_000, now), limit);
+        assert_eq!(plausible_tip(u32::MAX, now), limit);
+        assert_eq!(plausible_tip(limit - 10, now), limit - 10);
+        // At NU7 the estimate is NU7's height; 46 days later, 25-second blocks.
+        assert_eq!(estimated_tip(NU7_TIME), NU7_HEIGHT as u32);
+        assert_eq!(estimated_tip(now), NU7_HEIGHT as u32 + 46 * 3_456);
     }
 
     #[test]

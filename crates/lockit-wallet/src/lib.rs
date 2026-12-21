@@ -32,7 +32,7 @@ mod wallet;
 pub use amount::parse_zec;
 pub use net::{fresh_isolation, is_onion, is_private_host, rates_from, set_onion_gateway, Server, PRICE_URL, PUBLIC_SERVERS};
 pub use phrase::{new_phrase, phrase_to_seed, validate_phrase, Seed};
-pub use birthday::{estimate_birthday, SAPLING_ACTIVATION};
+pub use birthday::{estimate_birthday, estimated_tip, plausible_tip, SAPLING_ACTIVATION};
 pub use wallet::{AccountInfo, Activity, PaidLine, Arrival, ArrivalKind, ArrivalWatch, Balance, Incoming, PreparedPayment, SignedPayment, Wallet, KEYRING_SOURCE, SEALIT_SOURCE, WATCH_SOURCE, ORCHARD_START, clean_viewing_key, watch_name};
 
 /// Whether `address` is a Zcash mainnet address Lock it can pay.

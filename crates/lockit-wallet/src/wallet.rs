@@ -303,7 +303,7 @@ impl Wallet {
 
     async fn birthday_from(server: &Server, birthday: Option<u32>) -> Result<(AccountBirthday, u32)> {
         let mut client = server.connect().await?;
-        let tip = net::tip(&mut client).await?;
+        let tip = crate::plausible_tip(net::tip(&mut client).await?, unix_now());
         let height = birthday.unwrap_or(tip).min(tip).max(SAPLING_ACTIVATION) - 1;
         let tree = net::tree_state(&mut client, height).await?;
         let birthday = AccountBirthday::from_treestate(tree, None).map_err(|_| other("the server sent an unusable tree state"))?;
@@ -589,7 +589,8 @@ impl Wallet {
             return Err(Error::Database("a wallet already exists here".into()));
         }
         let mut client = server.connect().await?;
-        let tip = net::tip(&mut client).await?;
+        // Never above what the clock allows (audit WP1-02).
+        let tip = crate::plausible_tip(net::tip(&mut client).await?, unix_now());
         // The tree state is taken one block before the birthday, as the SDKs do.
         let height = birthday.unwrap_or(tip).min(tip).max(SAPLING_ACTIVATION) - 1;
         let tree = net::tree_state(&mut client, height).await?;
@@ -1317,9 +1318,11 @@ impl Wallet {
     }
 
     /// The newest block height the server knows.
+    /// Never above what the clock allows (audit WP1-02): it is the top of a
+    /// restore's estimate and a Seal it wallet's birthday.
     pub async fn chain_tip(server: &Server) -> Result<u32> {
         let mut client = server.connect().await?;
-        net::tip(&mut client).await
+        Ok(crate::plausible_tip(net::tip(&mut client).await?, unix_now()))
     }
 }
 
@@ -2063,3 +2066,8 @@ mod tests {
     }
 }
 
+
+/// The time now, in Unix seconds.
+fn unix_now() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+}
