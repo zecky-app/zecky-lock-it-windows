@@ -3205,8 +3205,10 @@ $("server-use").addEventListener("click", async () => {
     try {
       typed = await askKeys("Confirm it's you", "The server sees this PC's internet address and what it is asked, so changing it asks your keys first.", { action: "Use this server" });
     } catch (problem) {
+      // Show the server that stays, not the one picked (Acer test, beta 17).
+      renderSettings();
       if (problem && problem.message !== "cancelled") say($("server-note"), describe(problem));
-      else say($("server-note"), "Not confirmed, so the server stays the same.");
+      else say($("server-note"), `Not confirmed, so Lock it stays on ${$("server-shown").textContent}.`);
       return;
     }
   }
