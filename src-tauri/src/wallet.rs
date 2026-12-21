@@ -2189,13 +2189,11 @@ pub async fn keyring_erase_main(app: AppHandle, window: WebviewWindow, slot: Sta
 /// Its words are gone from this PC; the main wallet goes with Erase.
 #[tauri::command]
 pub async fn keyring_remove(app: AppHandle, window: WebviewWindow, slot: State<'_, WalletSlot>, id: String, typed: Typed) -> CommandResult<()> {
-    // A Seal it wallet's keys are on the phone: removing it takes nothing
-    // that can spend off this PC, so the keys are not asked (as on the Mac).
-    // A watch wallet holds only a viewing key: nothing that can spend either.
-    let watch_only = main_wallet(&app)?.accounts()?.iter().any(|a| a.id == id && (a.watch_only || a.view_only));
-    if !watch_only {
-        drop(ask_the_keys(&app, &window, typed).await?);
-    }
+    // Every kind asks the owner first, every key of the lock and the code
+    // (audit WP1-01, as Lock it Mac 3f4b6c3): also a Seal it wallet, whose
+    // keys stay on the signing device, and a watch wallet, which holds only a
+    // viewing key. Nobody at the PC removes a wallet unasked.
+    drop(ask_the_keys(&app, &window, typed).await?);
     let target = main_wallet(&app)?.for_account(Some(&id));
     tauri::async_runtime::spawn_blocking(move || target.remove_account()).await.map_err(|e| problem(e.to_string()))??;
     let mut ring = load_keyring(&app);

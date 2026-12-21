@@ -1245,7 +1245,7 @@ async function removeWallet(w) {
       const why = w.view_only
         ? "Only its viewing key is removed from this PC. Nothing is spent or moved; you can add it again at any time."
         : "Its keys and Zcash stay on your signing device: you can pair it again at any time.";
-      const ok = await askKeys(`Remove ${walletName(w)} from Lock it?`, why, { danger: true, action: "Remove", keys: false });
+      const ok = await askKeys(`Remove ${walletName(w)} from Lock it?`, `${why} Your keys are asked first.`, { danger: true, action: "Remove" });
       await invoke("keyring_remove", { id: w.id, typed: typedOnly(ok) });
     } else {
       const typed = await askKeys(`Erase ${walletName(w)}?`, "Its words leave this PC. Make sure you have them on paper: without them, its Zcash cannot be taken out anywhere.", { danger: true, action: "Erase" });
@@ -3806,7 +3806,7 @@ const CHAPTERS = [
   ]],
   ["Keys to the lock", "Checks before Zcash leaves. You choose.", [
     "The keys are chosen when the wallet is made: This PC (Windows Hello), a passphrase, and a security key. Every key you chose is needed. A six-digit Zecky code can be added on top.",
-    "Really open the lock? adds a pause with a reminder. Showing your 24 words, the viewing key and erasing always ask your keys. Making a key stricter goes straight through; weakening one asks you first.",
+    "Really open the lock? adds a pause with a reminder. Showing your 24 words, the viewing key, and erasing or removing any wallet (also a Seal it or watch wallet) always ask your keys. Making a key stricter goes straight through; weakening one asks you first.",
   ], [
     "Windows Hello keeps its key in this PC's security chip (TPM) and asks for your face, fingerprint or PIN.",
     "A security key, such as a YubiKey, signs a fresh challenge each time and Lock it checks the signature itself; nothing goes over the internet. It always comes together with Windows Hello or a passphrase.",
