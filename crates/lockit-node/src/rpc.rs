@@ -54,7 +54,16 @@ impl NodeStatus {
     /// a node that was off for a day reports headers equal to its own old
     /// height until its peers tell it more, and Lock it would read new
     /// payments late from it. Then the estimate has to agree too.
+    ///
+    /// And always (Lock it Mac build 25): a node more than 60 blocks behind
+    /// its own estimate is catching up, whatever was heard. After a long
+    /// sleep the newest height heard may be the node's own old one, so
+    /// without this Lock it would stay on a node hours behind.
     pub fn caught_up(&self, heard: u32) -> bool {
+        const CATCHING_UP: u32 = 60;
+        if self.estimated_height > 0 && self.height.saturating_add(CATCHING_UP) < self.estimated_height {
+            return false;
+        }
         let estimate_agrees = self.estimated_height == 0 || self.height.saturating_add(8) >= self.estimated_height;
         let reference = self.headers.max(heard);
         if reference > 0 {
@@ -99,6 +108,16 @@ mod caught_up_tests {
         assert!(!status(3_690_000, 3_690_000, 3_693_456).caught_up(3_693_450));
         // At the tip, with the estimate a few blocks ahead: caught up.
         assert!(status(3_693_450, 3_693_450, 3_693_454).caught_up(0));
+    }
+
+    #[test]
+    fn after_a_long_sleep_a_node_hours_behind_is_not_caught_up() {
+        // Lock it Mac build 25: woken after a night, the newest height heard
+        // is the node's own old one (it was read from the node), headers too.
+        assert!(!status(3_690_000, 3_690_000, 3_691_500).caught_up(3_690_000));
+        // 60 blocks behind its estimate still counts as at the tip (timestamps lag).
+        assert!(status(3_690_000, 3_690_000, 3_690_060).caught_up(3_690_000));
+        assert!(!status(3_690_000, 3_690_000, 3_690_061).caught_up(3_690_000));
     }
 
     #[test]
