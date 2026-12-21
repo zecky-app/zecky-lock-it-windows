@@ -165,7 +165,8 @@ pub async fn sealit_start(app: AppHandle, slot: State<'_, WalletSlot>, seal: Sta
 /// Seal it, step 3: the scanned signature and this PC's proofs together,
 /// handed to the network.
 #[tauri::command]
-pub async fn sealit_finish(app: AppHandle, slot: State<'_, WalletSlot>, seal: State<'_, SealSlot>, over_tor: bool) -> CommandResult<Sent> {
+pub async fn sealit_finish(app: AppHandle, slot: State<'_, WalletSlot>, seal: State<'_, SealSlot>) -> CommandResult<Sent> {
+    let over_tor = w::load_settings(&app).tor;
     w::nu8_pause(&app)?;
     let message = scanned(&seal)?;
     let cupcake_full = seal.cupcake_full.lock().map_err(|_| problem("the app is in an unknown state"))?.take();

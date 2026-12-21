@@ -1727,8 +1727,7 @@ async function finishSeal() {
   $("seal-done-text").textContent = "Finishing the proofs and sending…";
   $("seal-done").hidden = true;
   try {
-    const over = overview && overview.settings ? overview.settings.tor : true;
-    const sent = await invoke("sealit_finish", { overTor: over });
+    const sent = await invoke("sealit_finish");
     $("seal-done-text").textContent = `Sent. ${sent.accepted_by.length ? "The network has it." : ""}`.trim();
     activity = [];
     await refreshHome();
@@ -2312,13 +2311,12 @@ function sendLayout() {
   $("send-receipt").hidden = batchMode || stage !== "check";
   $("send-batch").hidden = !batchMode || stage !== "compose";
   $("batch-receipt").hidden = !batchMode || stage !== "check";
-  $("send-tor-row").hidden = stage !== "check";
   $("send-progress").hidden = stage !== "sending";
   const titles = { compose: "Send Zcash", check: "Check before sending", sending: "Sending", done: "Sent", unsent: "Not delivered yet" };
   const subs = {
     compose: "Taken out of the lock. Everything else stays locked.",
     check: "Nothing has left the lock yet.",
-    sending: $("send-tor").checked ? "Signing on this PC and sending it over Tor. This can take a minute." : "Signing on this PC and handing it to the network.",
+    sending: torOn() ? "Signing on this PC and sending it over Tor. This can take a minute." : "Signing on this PC and handing it to the network.",
     done: "The lock closes again.",
     unsent: "Made, but not delivered yet.",
   };
@@ -2329,7 +2327,7 @@ function sendLayout() {
   $("send-buttons").hidden = stage === "sending";
   $("send-back").hidden = stage !== "check";
   const next = $("send-next");
-  next.textContent = { compose: "Check before sending", check: "Send", done: "Done", unsent: "Try again over Tor" }[stage] || "";
+  next.textContent = { compose: "Check before sending", check: "Send", done: "Done", unsent: torOn() ? "Try again over Tor" : "Try again" }[stage] || "";
   if (stage === "check" && overview && batchMode && plan) {
     next.textContent = `Send to ${plan.lines.length} recipients`;
   } else if (stage === "check" && overview) {
@@ -2338,8 +2336,6 @@ function sendLayout() {
   }
   $("send-saved").hidden = stage !== "compose";
   next.hidden = stage === "sending";
-  $("send-plain")?.remove();
-  if (stage === "unsent") offerWithoutTor();
 }
 
 let plan = null;
@@ -2388,7 +2384,6 @@ function openSend(several = false) {
   renderFeeIncluded();
   batchMode = false;
   closeBatchPanels();
-  $("send-tor").checked = !overview || !overview.settings || overview.settings.tor;
   plan = null;
   sendStage = overview && overview.unsent ? "unsent" : "compose";
   renderSendSaved();
@@ -2411,15 +2406,9 @@ $("home-send").addEventListener("click", () => openSend());
 $("send-close").addEventListener("click", closeSend);
 $("send-back").addEventListener("click", () => { sendStage = "compose"; say($("send-message"), ""); sendLayout(); });
 
-function offerWithoutTor() {
-  const plain = document.createElement("button");
-  plain.type = "button";
-  plain.className = "quiet-button";
-  plain.id = "send-plain";
-  plain.textContent = "Send without Tor (the server sees your internet address)";
-  plain.addEventListener("click", () => sendAgain(false));
-  $("send-buttons").after(plain);
-}
+/// Whether payments go over Tor: Settings decide (switching it off asks the
+/// owner), as on Lock it Mac. No per-payment switch.
+function torOn() { return !overview || !overview.settings || overview.settings.tor !== false; }
 
 if (listen) {
   listen("send-step", (event) => {
@@ -2453,14 +2442,15 @@ function notSent(problem) {
   }
 }
 
-async function sendAgain(overTor) {
+async function sendAgain() {
+  const overTor = torOn();
   if (sending) return;
   sending = true;
   sendStage = "sending";
   $("send-step").textContent = overTor ? "Connecting over Tor" : "Handing it to the network";
   sendLayout();
   try {
-    sent(await invoke("wallet_send_again", { overTor }));
+    sent(await invoke("wallet_send_again"));
   } catch (problem) {
     notSent(problem);
   } finally {
@@ -2471,7 +2461,7 @@ async function sendAgain(overTor) {
 $("send-next").addEventListener("click", async () => {
   if (sending) return;
   if (sendStage === "done") return closeSend();
-  if (sendStage === "unsent") return sendAgain(true);
+  if (sendStage === "unsent") return sendAgain();
   if (sendStage === "compose" && batchMode) {
     say($("send-message"), "Working it out…", true);
     try {
@@ -2514,13 +2504,12 @@ $("send-next").addEventListener("click", async () => {
   }
   if (sendStage === "check") {
     sending = true;
-    const overTor = $("send-tor").checked;
     sendStage = "sending";
     $("send-step").textContent = "Signing on this PC";
     say($("send-message"), "");
     sendLayout();
     try {
-      sent(await invoke("wallet_send", { overTor }));
+      sent(await invoke("wallet_send"));
     } catch (problem) {
       if (!(problem && problem.unsent)) {
         sendStage = "check";
@@ -2832,7 +2821,7 @@ $("batch-import-add").addEventListener("click", async () => {
 /// Shows the dialog; resolves with the passphrase (or null when the lock has
 /// no passphrase key) on Continue, rejects on Cancel. The keys themselves
 /// (Windows Hello, security key) are asked by Windows right after.
-function askKeys(title, intro, { danger = false, action = "Continue", newCode = false, keys = true } = {}) {
+function askKeys(title, intro, { danger = false, action = "Continue", cancel = "Cancel", newCode = false, keys = true } = {}) {
   return new Promise((resolve, reject) => {
     $("confirm-title").textContent = title;
     $("confirm-intro").textContent = intro;
@@ -2844,6 +2833,7 @@ function askKeys(title, intro, { danger = false, action = "Continue", newCode = 
     say($("confirm-message"), "");
     const go = $("confirm-go");
     go.textContent = action;
+    $("confirm-cancel").textContent = cancel;
     go.classList.toggle("danger", danger);
     $("confirm").hidden = false;
     const first = [...$("confirm").querySelectorAll(".field:not([hidden]) input")][0];
@@ -3100,7 +3090,7 @@ function renderSettings() {
   $("settings-tor").checked = s.tor;
   const tor = $("tor-note");
   tor.textContent = s.tor
-    ? "Your payments leave over Tor, each on its own connection, to a public server that cannot see this PC's internet address. If Tor cannot connect, the payment waits; it is never sent another way by itself. Reading the chain does not go over Tor: the server you read from sees this PC's internet address. Read from Go Max or an onion server to keep that private too."
+    ? "Your payments leave over Tor, each on its own connection, to a public server that cannot see this PC's internet address. If Tor cannot connect, the payment waits; it is never sent another way by itself. Switching Tor off asks your keys first. Reading the chain does not go over Tor: the server you read from sees this PC's internet address. Read from Go Max or an onion server to keep that private too."
     : "Your payments go to the server above, which sees this PC's internet address. With your own node, other Zcash nodes see the payment coming from your internet address.";
   tor.className = `small ${s.tor ? "quiet" : "gold"}`;
   // Display
@@ -3219,12 +3209,29 @@ $("server-use").addEventListener("click", async () => {
   }
 });
 
+// Switching Tor on goes straight through. Switching it off asks the owner
+// (Lock it Mac ENG-01), and while a payment still waits for Tor a warning
+// comes first: sending it again would leave from this PC's internet address.
+// A warning, not a block: a stale waiting payment must not lock the switch.
 $("settings-tor").addEventListener("change", async (event) => {
+  const on = event.target.checked;
   try {
-    await invoke("settings_set_tor", { on: event.target.checked });
+    let typed = {};
+    if (!on) {
+      if (overview && overview.unsent) {
+        await askKeys("A payment is still waiting for Tor",
+          "If you switch Tor off, sending it again leaves from this PC's internet address, and the server sees where it came from.",
+          { action: "Switch off anyway", cancel: "Keep Tor on", keys: false });
+      }
+      typed = await askKeys("Confirm it's you", "Without Tor, payments leave from this PC's internet address. Your keys are asked first.", { action: "Switch off" });
+    }
+    await invoke("settings_set_tor", { on, typed: typedOnly(typed) });
     await loadSettings();
+    if (overview) overview.settings = currentSettings();
   } catch (problem) {
-    event.target.checked = !event.target.checked;
+    renderSettings();
+    if (problem && problem.message !== "cancelled") say($("tor-note"), describe(problem) || "Not confirmed, so Tor stays on.");
+    return;
   }
   renderSettings();
 });
@@ -3829,7 +3836,7 @@ const CHAPTERS = [
   ["What others can see", "The server.", [
     "Lock it talks to one Zcash server (zec.rocks by default) over an encrypted connection. The server sees this PC's internet address, never your words or your balance.",
   ], [
-    "Payments you send leave over Tor, each on its own connection, to a public Zcash server: it sees a payment arriving from Tor, not this PC's internet address. If Tor cannot connect, the payment waits and you are told. You can switch this off in Settings › Network.",
+    "Payments you send leave over Tor, each on its own connection, to a public Zcash server: it sees a payment arriving from Tor, not this PC's internet address. If Tor cannot connect, the payment waits and you are told. You can switch this off in Settings › Network; that asks your keys first, and warns you while a payment still waits for Tor.",
     "With Go Max up to date, Lock it uses no server at all for reading: it reads the chain from its own node on this PC.",
     "Value is off unless you choose a currency. Then, about every 15 minutes, Lock it asks two price sources picked at random (CoinPaprika, Kraken, Coinbase, CoinGecko) and shows a price only when they agree within 2%. The last agreed price stays, with its age once it is older than an hour. While payments go over Tor (the default), the price does too, each source on a connection of its own, so no source sees this PC's internet address; every Lock it asks the same question, so the currency you chose is not revealed either.",
     "Check for updates (Settings › About) asks GitHub for the newest version, only when you press it: GitHub sees this PC's internet address. Lock it never checks by itself and never downloads an update.",

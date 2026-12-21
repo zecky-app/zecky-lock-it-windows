@@ -93,6 +93,34 @@ async def main():
             text = await pg.evaluate("navigator.clipboard.readText()")
             check("report: a public server is named", "via eu.zec.rocks:443" in text, text)
             await pg.close()
+            # Mac ENG-01 / WP2-06: switching Tor off asks the owner; with a
+            # payment waiting, a warning comes first. Switching on goes through.
+            for unsent in (False, True):
+                pg = await page_with(b, base, {"wallets": MAIN, "current": None, "unsent": unsent})
+                await pg.click("#open-settings"); await pg.wait_for_timeout(300)
+                await pg.click("[data-go=network]"); await pg.wait_for_timeout(300)
+                await pg.click("#settings-tor"); await pg.wait_for_timeout(300)
+                title = await pg.text_content("#confirm-title")
+                if unsent:
+                    check("tor off, payment waiting: warning first", title == "A payment is still waiting for Tor", title)
+                    check("warning offers Keep Tor on", (await pg.text_content("#confirm-cancel")) == "Keep Tor on")
+                    await pg.click("#confirm-cancel"); await pg.wait_for_timeout(300)
+                    check("Keep Tor on: Tor stays on", await pg.is_checked("#settings-tor"))
+                    calls = await pg.evaluate("window.__calls.filter(c => c[0] === 'settings_set_tor').length")
+                    check("Keep Tor on: nothing changed", calls == 0, calls)
+                    await pg.click("#settings-tor"); await pg.wait_for_timeout(300)
+                    await pg.click("#confirm-go"); await pg.wait_for_timeout(300)
+                    title = await pg.text_content("#confirm-title")
+                check(f"tor off (waiting={unsent}): owner asked", title == "Confirm it's you" and await pg.is_visible("#confirm"), title)
+                await pg.click("#confirm-go"); await pg.wait_for_timeout(400)
+                calls = await pg.evaluate("window.__calls.filter(c => c[0] === 'settings_set_tor').map(c => c[1])")
+                check(f"tor off (waiting={unsent}): set with the typed keys", calls[-1:] and calls[-1]["on"] is False and "typed" in calls[-1], calls)
+                await pg.click("#settings-tor"); await pg.wait_for_timeout(300)
+                check("tor on: no question", not await pg.is_visible("#confirm"))
+                calls = await pg.evaluate("window.__calls.filter(c => c[0] === 'settings_set_tor').map(c => c[1].on)")
+                check("tor on: set straight away", calls[-1:] == [True], calls)
+                check(f"no page errors (tor, waiting={unsent})", not pg.errors, pg.errors)
+                await pg.close()
     finally:
         server.terminate()
     failed = [n for n, ok in results if not ok]

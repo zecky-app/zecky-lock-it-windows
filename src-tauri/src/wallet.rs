@@ -237,7 +237,7 @@ pub struct Settings {
     /// The server chosen in Settings › Network; `None` is zec.rocks.
     server: Option<(String, u16)>,
     /// Send payments over Tor (on by default, as on Lock it Mac).
-    tor: bool,
+    pub(crate) tor: bool,
     /// Seconds of "Really open the lock?"; 0 is Don't ask.
     wait: u32,
     /// Ask the keys when Lock it opens and after it locked itself
@@ -1527,8 +1527,10 @@ pub(crate) fn step(app: &AppHandle, text: &str) {
 /// Signs the prepared payment with the open lock's words and hands it to
 /// the network. The lock closes again once the payment is out.
 #[tauri::command]
-pub async fn wallet_send(app: AppHandle, slot: State<'_, WalletSlot>, over_tor: bool) -> CommandResult<Sent> {
+pub async fn wallet_send(app: AppHandle, slot: State<'_, WalletSlot>) -> CommandResult<Sent> {
     let _sending = Sending::start(&slot);
+    // Settings decide, not the window: switching Tor off asks the owner.
+    let over_tor = load_settings(&app).tor;
     nu8_pause(&app)?;
     let phrase = slot.opened.lock().map_err(|_| problem("the app is in an unknown state"))?.clone()
         .ok_or_else(|| problem("the lock closed; open it again to send"))?;
@@ -1586,8 +1588,9 @@ pub(crate) fn worked_out_too_long_ago(app: &AppHandle, payment: &PreparedPayment
 
 /// Hands a signed payment that did not get through to the network again.
 #[tauri::command]
-pub async fn wallet_send_again(app: AppHandle, slot: State<'_, WalletSlot>, over_tor: bool) -> CommandResult<Sent> {
+pub async fn wallet_send_again(app: AppHandle, slot: State<'_, WalletSlot>) -> CommandResult<Sent> {
     let _sending = Sending::start(&slot);
+    let over_tor = load_settings(&app).tor;
     nu8_pause(&app)?;
     nu8_phase1(&app).await?;
     restore_unsent(&app, &slot);
@@ -1864,10 +1867,19 @@ pub async fn settings_set_server(app: AppHandle, slot: State<'_, WalletSlot>, ho
     Ok(format!("Connected. The network is at block {tip}."))
 }
 
-/// Sends payments over Tor, or not.
+/// Sends payments over Tor, or not. Switching on goes straight through;
+/// switching off asks the owner first (every key of the lock, and the code),
+/// as on Lock it Mac (ENG-01): without Tor, a payment leaves from this PC's
+/// internet address. The window warns first while a payment still waits.
 #[tauri::command]
-pub fn settings_set_tor(app: AppHandle, on: bool) -> CommandResult<()> {
+pub async fn settings_set_tor(app: AppHandle, window: WebviewWindow, on: bool, typed: Typed) -> CommandResult<()> {
     let mut settings = load_settings(&app);
+    if !on && settings.tor {
+        drop(ask_the_keys(&app, &window, typed).await?);
+    }
+    if on != settings.tor {
+        crate::rules::log(&app, format!("Send payments over Tor: {}", if on { "on" } else { "off" }));
+    }
     settings.tor = on;
     save_settings(&app, &settings)
 }

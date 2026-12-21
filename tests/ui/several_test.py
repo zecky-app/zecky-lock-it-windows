@@ -97,7 +97,7 @@ async def main():
             check("receipt: totals", "They receive in total" in receipt and "Network fee" in receipt and "Total sent" in receipt and "Stays locked" in receipt, receipt)
             check("receipt: all of them, or none", "All of them, or none: one transaction pays every row above." in receipt)
             check("button: Send to 3 recipients", (await pg.text_content("#send-next")) == "Send to 3 recipients")
-            check("Tor box shown on the receipt", await pg.is_visible("#send-tor"))
+            check("no per-payment Tor box (Settings decide, as on the Mac)", await pg.query_selector("#send-tor") is None)
             sent_rows = await pg.evaluate("window.__m.batch")
             check("engine asked with the rows (name resolved on the Rust side)", [x["to"] for x in sent_rows if x["to"]] == [U1, "Bob", "Bob"], sent_rows)
             await pg.click("#send-next"); await pg.wait_for_timeout(600)
