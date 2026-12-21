@@ -2491,6 +2491,9 @@ $("send-next").addEventListener("click", async () => {
       $("plan-amount").textContent = exact(plan.amount);
       $("plan-fee").textContent = exact(plan.fee);
       $("plan-total").textContent = exact(plan.total);
+      // What stays, every digit (Lock it Mac WP7-02), as on the multi-recipient receipt.
+      const held = overview && overview.balance;
+      $("plan-stays").textContent = held ? exact(Math.max(0, held.spendable - plan.total)) : "";
       const saved = rules && rules.contacts.find((c) => c.address === plan.to);
       $("plan-to").textContent = (saved ? `${saved.name} · ` : "") + grouped(plan.to);
       $("plan-to").classList.add("grouped");

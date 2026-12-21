@@ -62,6 +62,9 @@ async def main():
             await pg.click("#send-next"); await pg.wait_for_timeout(400)
             last = (await prepared())[-1]
             check("fee included asked", last.get("feeIncluded") is True and last.get("max") is False and last.get("amount") == "0.005", last)
+            # Lock it Mac WP7-02: every digit, and what stays, on the single receipt.
+            check("receipt: fee with every digit", (await pg.text_content("#plan-fee")) == "0.00015 ZEC", await pg.text_content("#plan-fee"))
+            check("receipt: what stays locked", (await pg.text_content("#plan-stays")) == "0.01225 ZEC", await pg.text_content("#plan-stays"))
             await pg.click("#send-back"); await pg.wait_for_timeout(200)
 
             # Max.
