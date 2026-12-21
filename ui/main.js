@@ -3195,12 +3195,25 @@ $("server-use").addEventListener("click", async () => {
     port = m[2] ? Number(m[2]) : 443;
   }
   const onion = /\.onion$/i.test(host || "");
+  const current = currentSettings().server;
+  const same = host === null ? !current : !!current && current[0] === host && current[1] === port;
+  let typed = {};
+  if (!same) {
+    try {
+      typed = await askKeys("Confirm it's you", "The server sees this PC's internet address and what it is asked, so changing it asks your keys first.", { action: "Use this server" });
+    } catch (problem) {
+      if (problem && problem.message !== "cancelled") say($("server-note"), describe(problem));
+      else say($("server-note"), "Not confirmed, so the server stays the same.");
+      return;
+    }
+  }
   say($("server-note"), onion ? "Starting Tor and checking that the onion server answers. This can take a minute or two…" : "Checking that it answers…", true);
   $("server-use").disabled = true;
   try {
-    const note = await invoke("settings_set_server", { host, port });
+    const note = await invoke("settings_set_server", { host, port, typed: typedOnly(typed) });
     say($("server-note"), note, true);
     await loadSettings();
+    if (overview) overview.settings = currentSettings();
     renderSettings();
   } catch (problem) {
     say($("server-note"), describe(problem));
@@ -3834,7 +3847,7 @@ const CHAPTERS = [
     "Go Max's wallet service logs only warnings, so its log holds no addresses. To find a fault, start Lock it once with --go-max-detailed-logs: that launch logs more, the next one does not. Nothing is remembered.",
   ]],
   ["What others can see", "The server.", [
-    "Lock it talks to one Zcash server (zec.rocks by default) over an encrypted connection. The server sees this PC's internet address, never your words or your balance.",
+    "Lock it talks to one Zcash server (zec.rocks by default) over an encrypted connection. The server sees this PC's internet address, never your words or your balance. Choosing another server asks your keys first.",
   ], [
     "Payments you send leave over Tor, each on its own connection, to a public Zcash server: it sees a payment arriving from Tor, not this PC's internet address. If Tor cannot connect, the payment waits and you are told. You can switch this off in Settings › Network; that asks your keys first, and warns you while a payment still waits for Tor.",
     "With Go Max up to date, Lock it uses no server at all for reading: it reads the chain from its own node on this PC.",

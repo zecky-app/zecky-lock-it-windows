@@ -1795,9 +1795,19 @@ pub fn settings_get(app: AppHandle) -> SettingsView {
 }
 
 /// Chooses the server to read from, after checking that it answers.
-/// `host` `None` is the default, zec.rocks.
+/// `host` `None` is the default, zec.rocks. Another server asks the owner
+/// first (every key of the lock, and the code), as on Lock it Mac (WP2-06):
+/// the server sees this PC's internet address and decides what the wallet
+/// is shown, so nobody at the PC should quietly change it.
 #[tauri::command]
-pub async fn settings_set_server(app: AppHandle, slot: State<'_, WalletSlot>, host: Option<String>, port: Option<u16>) -> CommandResult<String> {
+pub async fn settings_set_server(
+    app: AppHandle,
+    window: WebviewWindow,
+    slot: State<'_, WalletSlot>,
+    host: Option<String>,
+    port: Option<u16>,
+    typed: Typed,
+) -> CommandResult<String> {
     let choice = match host.map(|h| h.trim().to_owned()).filter(|h| !h.is_empty()) {
         None => None,
         Some(host) => {
@@ -1810,6 +1820,11 @@ pub async fn settings_set_server(app: AppHandle, slot: State<'_, WalletSlot>, ho
     let server = server_for(&choice);
     let new_label = server.label();
     let old_label = chosen_server(&app).label();
+    let changes = choice != load_settings(&app).server;
+    let logged = if server.is_onion() { "an onion server".to_owned() } else if matches!(server, Server::Custom { .. }) { "your own server".to_owned() } else { new_label.clone() };
+    if changes {
+        drop(ask_the_keys(&app, &window, typed).await?);
+    }
     // An onion server: start Lock it's Tor gateway first, and give Tor time
     // to find the service.
     let patience = if server.is_onion() {
@@ -1862,6 +1877,9 @@ pub async fn settings_set_server(app: AppHandle, slot: State<'_, WalletSlot>, ho
     let mut settings = load_settings(&app);
     settings.server = choice;
     save_settings(&app, &settings)?;
+    if changes {
+        crate::rules::log(&app, format!("Server: {logged}"));
+    }
     crate::rules::restart_removal_if_running(&app);
     nudge(&slot);
     Ok(format!("Connected. The network is at block {tip}."))
