@@ -22,8 +22,8 @@ Install it over beta 15 or 16: your wallet and Go Max's data stay. From beta 14 
 SHA-256 (the same as in `SHA256SUMS.txt`):
 
 ```
-31141603bd1df0f5823667e71af313e63454a2eacf2d4b1f6e2739f55898a79a  ZeckyLockIt-0.1.0-beta.17-setup.exe
-5d03bb9d812285d4362dd3ba57a84de61aef02930652af72a3a740aaa8a16e1f  ZeckyLockIt-0.1.0-beta.17-portable.zip
+85663e07bae5c7841fdeb6122c30a57d1a4f61832f67c5b228d36afd0802b922  ZeckyLockIt-0.1.0-beta.17-setup.exe
+5f6f5a414bc8a7c4cb28c40bbeb5195eaa66a2ebf982c2e11071b31f4751ae6d  ZeckyLockIt-0.1.0-beta.17-portable.zip
 ```
 
 Node programs inside (Lock it checks these before it starts them):
@@ -41,7 +41,8 @@ Needs Windows 10 (1903+) or 11, x64. Go Max needs about 30 GB free.
 - **Switching "Send payments over Tor" off asks your keys first.** While a payment still
   waits for Tor, a warning comes first. There is no per-payment Tor switch any more:
   Settings decide, as on the Mac.
-- **Choosing another server asks your keys first.**
+- **Choosing another server asks your keys first.** Cancel, and the server you had is
+  shown again.
 - **Removing any wallet asks your keys**, also a Seal it wallet or a watch wallet.
 - **Go Max after a long sleep:** while the node is more than 60 blocks behind, Lock it
   reads from your server, also after a restart or a long sleep, until the node is up to
