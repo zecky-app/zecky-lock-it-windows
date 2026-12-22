@@ -1,32 +1,35 @@
-# Zecky Lock it for Windows 0.1.0 beta 17
+# Zecky Lock it for Windows 0.2.0
 
 A calm, self-custody Zcash wallet for Windows, with Go Max: your own pruned Zcash
-node, optional, on your PC. Free and open source (Apache-2.0).
-**Beta: use small amounts only (under 0.1 ZEC).**
+node, optional, on your PC. Free and open source (Apache-2.0). The first public
+release after 17 betas.
 
-Install it over beta 15 or 16: your wallet and Go Max's data stay. From beta 14 or older,
-**back up your wallet first**: on its first start the wallet file is upgraded (since beta
-15), and older versions can't open it afterwards (see beta 15 below).
+Install it over any beta from 15 on: your wallet and Go Max's data stay. From beta 14 or
+older, **back up your wallet first**: on its first start the wallet file is upgraded
+(since beta 15), and older versions can't open it afterwards (see beta 15 below).
 
 ## Downloads
 
 | File | What |
 |---|---|
-| `ZeckyLockIt-0.1.0-beta.17-setup.exe` | Installer. Per-user, no admin rights needed. |
-| `ZeckyLockIt-0.1.0-beta.17-portable.zip` | The same app as a folder: unzip and run `Zecky Lock it.exe`. |
+| `ZeckyLockIt-0.2.0-setup.exe` | Installer. Per-user, no admin rights needed. |
+| `ZeckyLockIt-0.2.0-portable.zip` | The same app as a folder: unzip and run `Zecky Lock it.exe`. |
 | `SHA256SUMS.txt`, `SHA256SUMS.txt.asc` | Checksums, and my signature on them. |
 | `zecky-release-key.asc` | My public signing key. Fingerprint: `5FAF 9FC6 6F04 5B5F 7148 4960 77EB 552B C4BF DDD8`. |
+| `VERIFY.txt` | How to check the download, in two minutes. |
 
-**Check before you run it:** see `VERIFY.txt`.
+Not code-signed yet: Windows SmartScreen may ask you to confirm ("More info", then
+"Run anyway"). Check the download first: see `VERIFY.txt`.
 
 SHA-256 (the same as in `SHA256SUMS.txt`):
 
 ```
-85663e07bae5c7841fdeb6122c30a57d1a4f61832f67c5b228d36afd0802b922  ZeckyLockIt-0.1.0-beta.17-setup.exe
-5f6f5a414bc8a7c4cb28c40bbeb5195eaa66a2ebf982c2e11071b31f4751ae6d  ZeckyLockIt-0.1.0-beta.17-portable.zip
+d45e7e5d68e61a63ca6dacd71012a5ca1f6beec28a13b8050f3c1c469143c4c0  ZeckyLockIt-0.2.0-setup.exe
+8f9b4ed2df7a82c759a4a053e772e798bed4685a4cf98828580fb99aa690311d  ZeckyLockIt-0.2.0-portable.zip
 ```
 
-Node programs inside (Lock it checks these before it starts them):
+Node programs inside (Lock it checks these before it starts them; rebuild them byte for
+byte with `scripts/repro-node-windows.sh`):
 
 ```
 cf073b3c20e89bd6b3128f4161eef186e8a747311a76f72c1c682e11e60a3be3  node/zakurad.exe  (Zakura 1.10.2)
@@ -34,7 +37,38 @@ cf073b3c20e89bd6b3128f4161eef186e8a747311a76f72c1c682e11e60a3be3  node/zakurad.e
 5803bb9ca6d4ced0de4e423c5c577fa26cac8932a1aac20de4ee1c7ad7931c26  node/arti.exe     (Arti 2.9.0)
 ```
 
+This release's tag binds the source to a BLAKE3 digest (git-bolt): check it with
+`git bolt tag --verify '<tag>'` in a clone.
+
 Needs Windows 10 (1903+) or 11, x64. Go Max needs about 30 GB free.
+
+## What's new in 0.2.0 (the same fixes as Lock it for Mac, 21 Dec)
+
+- **Tor and the "Really open the lock?" pause are kept inside the lock**, so another
+  program on this PC can't change them. Every change of either asks your keys.
+- **Wrong codes wait.** After 3 wrong codes or passphrases in a row, each try waits
+  longer (30 seconds up to an hour), by the clock and by Zcash blocks.
+- **The time lock counts blocks only from the built-in servers or Go Max.** On a server
+  you added yourself, they count no faster than this PC's clock.
+- **Over Tor, a payment never goes to the server Lock it reads from.**
+- **"Stay on my node"** (Go Max): when the node pauses, stops or falls behind, the wallet
+  waits for it instead of reading from a server. Without it, the status line names the
+  server it reads from meanwhile.
+- **A Tailscale address is used only while Tailscale runs on this PC**, so traffic to
+  your node never crosses another network unencrypted.
+- **Lock it's Tor for onion servers is used only while its own Arti holds the port.**
+- **Handing the lock to another wallet** finishes on the next opening if it was
+  interrupted.
+- **What a server sees**, said plainly: this PC's internet address and your transparent
+  address, never your words or your shielded Zcash.
+- **Acknowledgements are complete:** THIRD-PARTY-NOTICES.txt lists all 931 Rust crates in
+  the four programs, with their license texts.
+- **Check for updates** understands the new release tags.
+- No more beta warnings: only the disclaimer.
+- Go Max is unchanged: Zakura 1.10.2 (stop block 3,728,739; Zakura projects 29 Dec 2026),
+  Zaino 0.12.0 with zaino-patches 0001-0004, Arti 2.9.0. Go Max needs a Zakura with a
+  later stop block before then: it comes in an update as soon as one is out. Until then,
+  Lock it asks before it reads from a public server.
 
 ## What's new in beta 17 (the same fixes as Lock it for Mac build 25)
 
