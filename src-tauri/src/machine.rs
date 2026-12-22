@@ -67,6 +67,15 @@ struct Prefs {
     /// The owner switched Go Max on (and not off since): Lock it starts it
     /// again when it opens, as Lock it Mac ("goMax.enabled").
     enabled: bool,
+    /// "Stay on my node": while the node can't serve the wallet, the wallet
+    /// waits for it instead of reading from a server (audit NEW-02, as Lock
+    /// it Mac 537cadd). Off by default.
+    stays_on_node: bool,
+}
+
+/// Whether "Stay on my node" is on.
+pub(crate) fn stays_on_node(app: &AppHandle) -> bool {
+    load(app).stays_on_node
 }
 
 /// Whether the owner left Go Max switched on.
@@ -316,6 +325,7 @@ fn dir_size(path: &std::path::Path) -> u64 {
 #[derive(Serialize)]
 pub struct GoMaxPrefs {
     plugged_in_only: bool,
+    stays_on_node: bool,
     has_battery: bool,
     checked: bool,
     paused: bool,
@@ -326,9 +336,21 @@ pub fn go_max_prefs(app: AppHandle) -> GoMaxPrefs {
     let prefs = load(&app);
     GoMaxPrefs {
         plugged_in_only: plugged_in_only(&app),
+        stays_on_node: prefs.stays_on_node,
         has_battery: platform::power().0,
         checked: prefs.checked,
         paused: app.state::<PowerSlot>().paused.load(Ordering::SeqCst),
+    }
+}
+
+#[tauri::command]
+pub fn go_max_set_stays_on_node(app: AppHandle, on: bool) {
+    let mut prefs = load(&app);
+    if prefs.stays_on_node != on {
+        prefs.stays_on_node = on;
+        save(&app, &prefs);
+        crate::rules::log(&app, format!("Stay on my node: {}", if on { "on" } else { "off" }));
+        crate::wallet::nudge_app(&app);
     }
 }
 

@@ -57,6 +57,9 @@ pub struct SyncView {
     break_ask: bool,
     /// Its words (from the rules), when it waits.
     break_text: Option<String>,
+    /// Go Max is on, but this round reads from a server: the status line
+    /// says so (audit NEW-02).
+    fell_back: bool,
 }
 
 /// The wallet's place in the app.
@@ -498,7 +501,8 @@ fn set_sync(app: &AppHandle, state: &str, server: &Server, problem: Option<Strin
     let break_ask = slot.break_ask.load(std::sync::atomic::Ordering::SeqCst);
     let break_text = break_ask
         .then(|| lockit_node::rules::words::break_question(crate::go_max::at_nu8_break(app, network_heard(app))));
-    let view = SyncView { state: state.into(), server: server.label(), problem, older, on_break, break_ask, break_text };
+    let fell_back = crate::machine::enabled(app) && !on_break && !server.is_onion() && !matches!(server, Server::OwnNode { .. });
+    let view = SyncView { state: state.into(), server: server.label(), problem, older, on_break, break_ask, break_text, fell_back };
     if let Ok(mut sync) = slot.sync.lock() {
         *sync = view;
     };
@@ -540,8 +544,19 @@ pub fn start_syncing(app: AppHandle) {
                         let waiting = resting && allowed != Some(true);
                         slot.on_break.store(on_break, std::sync::atomic::Ordering::SeqCst);
                         slot.break_ask.store(go_max_on && phase != support::Break::Before && allowed.is_none(), std::sync::atomic::Ordering::SeqCst);
+                        // "Stay on my node": while the node can't serve the
+                        // wallet, wait for it instead of reading from a
+                        // server (audit NEW-02). An onion server the owner
+                        // chose is read as before.
+                        let for_node = !on_break
+                            && crate::machine::enabled(&app)
+                            && crate::machine::stays_on_node(&app)
+                            && !chosen_server(&app).is_onion()
+                            && app.state::<GoMaxSlot>().own_node_height(heard).is_none();
                         if waiting {
                             set_sync(&app, "waiting_update", &Server::OwnNode { port: 8137 }, None);
+                        } else if for_node {
+                            set_sync(&app, "waiting_node", &Server::OwnNode { port: 8137 }, None);
                         } else {
                             let (server, older) = if on_break { (public_for_break(&app), None) } else { choose_server(&app, &wallet) };
                             let on_node = matches!(server, Server::OwnNode { .. });

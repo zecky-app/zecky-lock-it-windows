@@ -123,6 +123,16 @@ async def main():
                 check("tor on: set with the typed keys", calls[-1:] and calls[-1]["on"] is True and "typed" in calls[-1], calls)
                 check(f"no page errors (tor, waiting={unsent})", not pg.errors, pg.errors)
                 await pg.close()
+            # NEW-02: waiting for the node, and a fallback named on the status line.
+            pg = await page_with(b, base, {"wallets": MAIN, "current": None, "sync": {"state": "waiting_node", "server": "Go Max"}})
+            text = await pg.text_content("#status-text")
+            check("stay on node: waiting shown", text == "Waiting for your node · no new blocks", text)
+            await pg.close()
+            pg = await page_with(b, base, {"wallets": MAIN, "current": None, "sync": {"fell_back": True}})
+            text = await pg.text_content("#status-text")
+            check("fallback: named on the status line", "zec.rocks while your node is not ready" in (text or ""), text)
+            check("no page errors (stay on node)", not pg.errors, pg.errors)
+            await pg.close()
             # Mac WP2-06: "Use this server" asks the owner; the same server does not.
             pg = await page_with(b, base, {"wallets": MAIN, "current": None})
             await pg.click("#open-settings"); await pg.wait_for_timeout(300)

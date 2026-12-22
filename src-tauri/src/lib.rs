@@ -277,6 +277,7 @@ pub fn run() {
             machine::go_max_drives,
             machine::go_max_prefs,
             machine::go_max_set_plugged_in_only,
+            machine::go_max_set_stays_on_node,
             machine::go_max_checked,
             updates::check_for_updates
         ])
