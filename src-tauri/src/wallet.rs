@@ -1441,6 +1441,9 @@ pub(crate) async fn open_without_security_key(app: &AppHandle, window: &WebviewW
 
 async fn open_lock_inner(app: &AppHandle, window: &WebviewWindow, typed: Typed, skip_check: bool) -> CommandResult<OpenedLock> {
     let vault = read_lock(app)?.ok_or_else(|| problem("there is no wallet on this PC"))?;
+    // Waits after wrong codes, before any key is asked (audit WP2-04).
+    crate::rules::may_try_code(app)?;
+    let typed_secret = vault.keys.iter().any(|k| matches!(k.kind, lockit_auth::KeyKind::Code | lockit_auth::KeyKind::Passphrase));
     #[cfg(windows)]
     let handle = crate::raw_window_handle(window);
     #[cfg(not(windows))]
@@ -1450,19 +1453,37 @@ async fn open_lock_inner(app: &AppHandle, window: &WebviewWindow, typed: Typed, 
     };
     let removal_due = crate::rules::removal_due(app);
     let skip = skip_check || removal_due;
-    let mut opened = tauri::async_runtime::spawn_blocking(move || -> CommandResult<OpenedLock> {
-        let (payload, keys) = vault.open_with_secrets(|descriptor| {
+    let wrong = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let wrong_seen = wrong.clone();
+    let opened = tauri::async_runtime::spawn_blocking(move || -> CommandResult<OpenedLock> {
+        let opened = vault.open_with_secrets(|descriptor| {
             if skip && descriptor.kind == lockit_auth::KeyKind::SecurityKey {
                 return lockit_auth::keys::key_check::vault_secret(descriptor);
             }
             let mut source = source_for(descriptor.kind, typed.for_kind(descriptor.kind), handle)?;
             source.unlock(descriptor)
-        })?;
+        });
+        if matches!(opened, Err(lockit_auth::Error::WrongKeyOrDamaged)) {
+            wrong_seen.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+        let (payload, keys) = opened?;
         let phrase = std::str::from_utf8(&payload).map_err(|_| problem("the lock holds damaged words"))?;
         Ok(OpenedLock { phrase: Zeroizing::new(phrase.to_owned()), keys, policy: vault.policy.clone() })
     })
     .await
-    .map_err(|e| problem(format!("asking the keys stopped unexpectedly: {e}")))??;
+    .map_err(|e| problem(format!("asking the keys stopped unexpectedly: {e}")))?;
+    // A wrong code or passphrase counts towards the waits; a cancelled
+    // Windows Hello prompt does not.
+    let mut opened = match opened {
+        Ok(opened) => opened,
+        Err(_) if typed_secret && wrong.load(std::sync::atomic::Ordering::SeqCst) => {
+            return Err(problem(crate::rules::wrong_code(app)));
+        }
+        Err(failure) => return Err(failure),
+    };
+    if typed_secret {
+        crate::rules::right_code(app);
+    }
     let mut changed = false;
     if let Some(hours) = opened.policy.pending_hours {
         // Takes over only once its wait has passed by the clock and the blocks.

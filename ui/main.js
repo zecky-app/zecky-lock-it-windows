@@ -3810,7 +3810,7 @@ const CHAPTERS = [
     "To remove everything, use Settings › Security › Erase everything.",
   ]],
   ["Keys to the lock", "Checks before Zcash leaves. You choose.", [
-    "The keys are chosen when the wallet is made: This PC (Windows Hello), a passphrase, and a security key. Every key you chose is needed. A six-digit Zecky code can be added on top.",
+    "The keys are chosen when the wallet is made: This PC (Windows Hello), a passphrase, and a security key. Every key you chose is needed. A six-digit Zecky code can be added on top. After 3 wrong codes or passphrases in a row, each try waits longer (30 seconds up to an hour), by the clock and by Zcash blocks, so changing this PC's clock does not shorten it.",
     "Really open the lock? adds a pause with a reminder. Showing your 24 words, the viewing key, and erasing or removing any wallet (also a Seal it or watch wallet) always ask your keys. Making a key stricter goes straight through; weakening one asks you first.",
   ], [
     "Windows Hello keeps its key in this PC's security chip (TPM) and asks for your face, fingerprint or PIN.",

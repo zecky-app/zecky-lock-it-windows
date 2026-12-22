@@ -62,6 +62,90 @@ struct LockState {
     /// The highest block seen while up to date on a built-in server, so a
     /// server that reports less cannot shorten a removal (as the Mac's R1).
     height_seen: u32,
+    /// Wrong codes or passphrases in a row, and the wait they set.
+    tries: Tries,
+}
+
+/// Wrong codes or passphrases in a row, and the wait they set (audit WP2-04,
+/// as Lock it Mac 91b4a23). The wait counts by the clock and by blocks, like
+/// the time lock, so moving this PC's clock forward does not end it. Kept in
+/// `lock-state.bin` (DPAPI).
+#[derive(Clone, Copy, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct Tries {
+    count: u32,
+    /// When the wait started (Unix seconds), and how long it is.
+    since: i64,
+    wait: i64,
+    /// The block when it started; set at the first height seen if unknown.
+    height: Option<u32>,
+}
+
+/// After 3 wrong codes each try waits longer: 30 s, 1 min, 5 min, 15 min,
+/// then an hour (the Mac's `tryWaits`).
+const TRY_WAITS: [i64; 7] = [0, 0, 30, 60, 300, 900, 3600];
+
+impl Tries {
+    /// The count after one more wrong code, and its wait.
+    pub(crate) fn counted(self, now: i64, tip: u32) -> Self {
+        let count = self.count + 1;
+        let wait = TRY_WAITS[(count as usize - 1).min(TRY_WAITS.len() - 1)];
+        Self { count, since: now, wait, height: (wait > 0 && tip > 0).then_some(tip) }
+    }
+
+    /// Seconds until a new try may be made; `None` when it may be made now.
+    pub(crate) fn wait_left(&self, now: i64, tip: u32) -> Option<i64> {
+        if self.wait <= 0 || timelock::passed(self.wait, self.since, self.height, now, tip) {
+            return None;
+        }
+        let clock = self.since + self.wait - now;
+        Some(clock.max(timelock::blocks_left(self.wait, self.height, tip)).max(1))
+    }
+}
+
+fn wait_text(seconds: i64) -> String {
+    if seconds < 60 {
+        return format!("{seconds} seconds");
+    }
+    match (seconds + 59) / 60 {
+        1 => "1 minute".into(),
+        minutes => format!("{minutes} minutes"),
+    }
+}
+
+/// Before any key is asked: refuses while wrong codes set a wait.
+pub(crate) fn may_try_code(app: &AppHandle) -> CommandResult<()> {
+    let mut state = load_state(app);
+    let tip = network_height(app);
+    if state.tries.wait > 0 && state.tries.height.is_none() && tip > 0 {
+        state.tries.height = Some(tip);
+        let _ = save_state(app, &state);
+    }
+    match state.tries.wait_left(now(), tip) {
+        Some(left) => Err(problem(format!("Too many wrong codes. Try again in {}.", wait_text(left)))),
+        None => Ok(()),
+    }
+}
+
+/// A wrong code or passphrase: counted, and the wait it sets, in words.
+pub(crate) fn wrong_code(app: &AppHandle) -> String {
+    let mut state = load_state(app);
+    let tip = network_height(app);
+    state.tries = state.tries.counted(now(), tip);
+    let _ = save_state(app, &state);
+    match state.tries.wait_left(now(), tip) {
+        Some(left) => format!("That is not your code or passphrase. Try again in {}.", wait_text(left)),
+        None => "That is not your code or passphrase.".into(),
+    }
+}
+
+/// The lock opened: the count starts over.
+pub(crate) fn right_code(app: &AppHandle) {
+    let mut state = load_state(app);
+    if state.tries.count > 0 {
+        state.tries = Tries::default();
+        let _ = save_state(app, &state);
+    }
 }
 
 /// "Lost my keys": started when, and from which block.
@@ -787,6 +871,34 @@ fn civil(days: i64) -> (i64, i64, i64) {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     (if m <= 2 { y + 1 } else { y }, m, d)
+}
+
+#[cfg(test)]
+mod tries_tests {
+    use super::Tries;
+
+    #[test]
+    fn waits_grow_after_the_third_wrong_code_and_count_blocks_too() {
+        let now = 1_800_000_000;
+        let tip = 3_700_000;
+        let mut t = Tries::default();
+        t = t.counted(now, tip);
+        t = t.counted(now, tip);
+        assert_eq!(t.wait_left(now, tip), None, "two wrong codes: no wait");
+        t = t.counted(now, tip);
+        assert_eq!(t.wait_left(now, tip), Some(30));
+        // The clock moved forward an hour, no blocks came: still waiting.
+        assert!(t.wait_left(now + 3600, tip).is_some());
+        // 30 s of clock and two blocks (50 s): over.
+        assert_eq!(t.wait_left(now + 31, tip + 2), None);
+        for _ in 0..10 {
+            t = t.counted(now, tip);
+        }
+        assert_eq!(t.wait_left(now, tip), Some(3600), "never more than an hour");
+        // No height known when it started: nothing passes until one is.
+        let unknown = Tries::default().counted(now, 0).counted(now, 0).counted(now, 0);
+        assert!(unknown.wait_left(now + 100, tip).is_some());
+    }
 }
 
 #[cfg(test)]
