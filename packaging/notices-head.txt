@@ -1,0 +1,26 @@
+Zecky Lock it for Windows includes, unchanged or built from source:
+
+- librustzcash crates (zcash_client_backend 0.26, zcash_client_sqlite 0.24,
+  pczt, orchard, sapling-crypto, ...): MIT or Apache-2.0, Electric Coin Company
+  and contributors. From crates.io, pinned in Cargo.lock; listed in part 2.
+- Zakura 1.10.2 (node\zakurad.exe; Zcash node, a fork of Zebra): MIT or
+  Apache-2.0, the Zakura and Zebra authors. Built from source; its license in
+  part 4, the crates it is built from in part 2.
+- Zaino 0.12.0 (node\zainod.exe; indexer): Apache-2.0, Zingo Labs and Umbriel
+  Systems. Tag zainod-0.12.0, built from source with four small changes
+  (zaino-patches/): macOS and Windows file I/O, skipping fork tips the node no
+  longer serves, and subtree roots without looking up old blocks (for a
+  pruned node). Its license in part 4, its crates in part 2.
+- Arti 2.9.0 (node\arti.exe; Tor in Rust): MIT or Apache-2.0, The Tor
+  Project. From crates.io, unchanged, built with --locked: sending over Tor,
+  prices over Tor and onion servers. Listed with its crates in part 2.
+- The Rust standard library, built from source with each program: MIT or
+  Apache-2.0, the Rust Project Developers.
+- Sapling parameters (sapling-spend.params, sapling-output.params): from the
+  Zcash Sapling parameter ceremony, checked by their hashes.
+- Tauri 2 (the window): MIT or Apache-2.0, the Tauri Programme within The
+  Commons Conservancy; listed in part 2. Microsoft Edge WebView2, part of
+  Windows, shows the window.
+- jsQR 1.4.0: Apache-2.0, Cosmo Wolfe. zxing-wasm 2.2.4: MIT, Ze-Zheng Wu,
+  with ZXing-C++: Apache-2.0, the ZXing authors. Texts in part 4.
+- Inter and Newsreader fonts: SIL Open Font License 1.1. Texts in part 4.
