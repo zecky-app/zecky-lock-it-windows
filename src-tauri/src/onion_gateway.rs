@@ -59,6 +59,18 @@ fn listening() -> bool {
     TcpStream::connect_timeout(&SocketAddr::from(([127, 0, 0, 1], SOCKS_PORT)), Duration::from_millis(500)).is_ok()
 }
 
+/// The port is held by this very Arti, not by another program that took it
+/// (audit NEW-08, as Lock it Mac d81f2fe; Go Max checks Zaino the same way).
+#[cfg(windows)]
+fn ours(process: &NodeProcess) -> bool {
+    lockit_node::process::listener_pid(SOCKS_PORT) == Some(process.id())
+}
+
+#[cfg(not(windows))]
+fn ours(_process: &NodeProcess) -> bool {
+    listening()
+}
+
 fn arti_exe(app: &AppHandle) -> Result<PathBuf, String> {
     let resources = app.path().resource_dir().map_err(|e| e.to_string())?;
     Ok(resources.join("node").join(format!("arti{}", std::env::consts::EXE_SUFFIX)))
@@ -69,7 +81,7 @@ impl OnionGateway {
     pub fn ensure(&self, app: &AppHandle) -> Result<(), String> {
         let mut guard = self.running.lock().map_err(|_| "Lock it's Tor is busy".to_owned())?;
         if let Some(running) = guard.as_mut() {
-            if running.process.check_running().is_ok() && listening() {
+            if running.process.check_running().is_ok() && ours(&running.process) {
                 lockit_wallet::set_onion_gateway(SOCKS_PORT);
                 return Ok(());
             }
@@ -108,7 +120,7 @@ impl OnionGateway {
             .map_err(|e| format!("Lock it's Tor did not start: {e}"))?;
         let started = Instant::now();
         while started.elapsed() < START_PATIENCE {
-            if listening() {
+            if ours(&process) {
                 *guard = Some(Running { process, _group: group });
                 lockit_wallet::set_onion_gateway(SOCKS_PORT);
                 return Ok(());
