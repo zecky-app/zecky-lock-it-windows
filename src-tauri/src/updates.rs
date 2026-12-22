@@ -22,9 +22,11 @@ pub struct UpdateCheck {
 }
 
 /// A version such as 0.1.0-beta.2: numbers, then an optional pre-release
-/// (a release ranks above any of its pre-releases).
+/// (a release ranks above any of its pre-releases). Build metadata after
+/// `+`, such as a git-bolt tag's BLAKE3 digest (v0.2.0+b3-…), plays no part,
+/// as in semver.
 fn rank(version: &str) -> Option<(u64, u64, u64, bool, String, u64)> {
-    let version = version.trim().trim_start_matches('v');
+    let version = plain(version);
     let (core, pre) = match version.split_once('-') {
         Some((core, pre)) => (core, Some(pre)),
         None => (version, None),
@@ -38,6 +40,12 @@ fn rank(version: &str) -> Option<(u64, u64, u64, bool, String, u64)> {
             Some((major, minor, patch, false, word.to_owned(), number.parse().unwrap_or(0)))
         }
     }
+}
+
+/// The version without its leading v and without build metadata.
+fn plain(version: &str) -> &str {
+    let version = version.trim().trim_start_matches('v');
+    version.split_once('+').map_or(version, |(version, _)| version)
 }
 
 /// Whether `newest` is newer than `current`.
@@ -67,14 +75,14 @@ pub fn check_for_updates(app: AppHandle) -> CommandResult<UpdateCheck> {
         .filter_map(|r| r["tag_name"].as_str())
         .filter(|tag| rank(tag).is_some())
         .max_by(|a, b| rank(a).cmp(&rank(b)))
-        .map(|tag| tag.trim_start_matches('v').to_owned())
+        .map(|tag| plain(tag).to_owned())
         .ok_or_else(|| problem("GitHub listed no versions. Try again later."))?;
     Ok(UpdateCheck { newer: is_newer(&newest, &current), current, newest })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::is_newer;
+    use super::{is_newer, plain};
 
     #[test]
     fn versions_are_ranked() {
@@ -85,5 +93,10 @@ mod tests {
         assert!(!is_newer("0.1.0-beta.1", "0.1.0-beta.1"));
         assert!(!is_newer("0.1.0-beta.1", "0.1.0-beta.2"));
         assert!(!is_newer("nonsense", "0.1.0-beta.1"));
+        // git-bolt tags carry a BLAKE3 digest as build metadata.
+        assert!(is_newer("v0.2.0+b3-4f2a9c", "0.1.0-beta.18"));
+        assert!(!is_newer("v0.2.0+b3-4f2a9c", "0.2.0"));
+        assert!(is_newer("v0.1.0-beta.17+b3-9e1d", "0.1.0-beta.16"));
+        assert_eq!(plain("v0.2.0+b3-4f2a9c"), "0.2.0");
     }
 }
