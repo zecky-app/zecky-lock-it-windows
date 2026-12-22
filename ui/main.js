@@ -3179,7 +3179,7 @@ function renderServerChips() {
     : serverChoice === -1 && /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.|localhost)/.test(own)
     ? "Your own node on your home network, without TLS: the traffic stays inside your home. Lock it cannot check that this address is really your node. On another Wi-Fi, a stranger's device with the same numbers could answer: it cannot take anything, but it could hide or delay payments. Away from home, use your node's Tailscale address."
     : serverChoice === -1 && /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(own)
-      ? "Your own node through Tailscale: the connection is encrypted by Tailscale and only reaches your tailnet. Lock it cannot prove it is your node, so only use the address your node shows you."
+      ? "Your own node through Tailscale: the connection is encrypted by Tailscale and only reaches your tailnet. Lock it cannot prove it is your node, so only use the address your node shows you. Lock it uses a Tailscale address only while Tailscale runs on this PC; otherwise it does not connect, so the traffic never crosses another network unencrypted."
       : "Encrypted (TLS). The server sees this PC's internet address, never your words or balance. With Go Max up to date, Lock it reads from your own node instead.";
 }
 

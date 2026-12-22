@@ -462,3 +462,107 @@ pub fn listener_pid(port: u16) -> Option<u32> {
 pub fn listener_pid(_port: u16) -> Option<u32> {
     None
 }
+
+/// One IPv4 address of a network adapter on this PC.
+#[derive(Clone, Debug)]
+pub struct AdapterAddress {
+    /// The adapter's name ("Tailscale", "Wi-Fi").
+    pub name: String,
+    /// Its description ("Tailscale Tunnel").
+    pub description: String,
+    /// The adapter is up.
+    pub up: bool,
+    /// The address.
+    pub ipv4: [u8; 4],
+}
+
+/// Whether Tailscale runs on this PC: its adapter is up and holds an address
+/// in 100.64.0.0/10 (audit NEW-03, as Lock it Mac b85f766). The same range
+/// on another adapter is a carrier's NAT, not Tailscale.
+pub fn has_tailnet_address(addresses: &[AdapterAddress]) -> bool {
+    addresses.iter().any(|a| {
+        let tailscale = a.name.to_ascii_lowercase().contains("tailscale") || a.description.to_ascii_lowercase().contains("tailscale");
+        a.up && tailscale && a.ipv4[0] == 100 && (64..=127).contains(&a.ipv4[1])
+    })
+}
+
+/// Whether Tailscale runs on this PC now (read from Windows each time).
+pub fn tailscale_up() -> bool {
+    has_tailnet_address(&adapter_addresses())
+}
+
+/// Every IPv4 address of this PC's network adapters.
+#[cfg(windows)]
+pub fn adapter_addresses() -> Vec<AdapterAddress> {
+    use windows::Win32::NetworkManagement::IpHelper::{
+        GetAdaptersAddresses, GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER, GAA_FLAG_SKIP_MULTICAST, IP_ADAPTER_ADDRESSES_LH,
+    };
+    use windows::Win32::NetworkManagement::Ndis::IfOperStatusUp;
+    use windows::Win32::Networking::WinSock::{AF_INET, SOCKADDR_IN};
+    const ERROR_BUFFER_OVERFLOW: u32 = 111;
+    let flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
+    let mut size = 16 * 1024u32;
+    for _ in 0..3 {
+        // u64s keep the list aligned for its structs.
+        let mut buf = vec![0u64; (size as usize).div_ceil(8)];
+        // SAFETY: `buf` holds at least `size` bytes.
+        let status = unsafe { GetAdaptersAddresses(AF_INET.0 as u32, flags, None, Some(buf.as_mut_ptr().cast()), &mut size) };
+        if status == ERROR_BUFFER_OVERFLOW {
+            continue;
+        }
+        if status != 0 {
+            return Vec::new();
+        }
+        let mut list = Vec::new();
+        let mut item = buf.as_ptr().cast::<IP_ADAPTER_ADDRESSES_LH>();
+        while !item.is_null() {
+            // SAFETY: a linked list Windows wrote into `buf`, which lives on.
+            let adapter = unsafe { &*item };
+            let name = unsafe { adapter.FriendlyName.to_string() }.unwrap_or_default();
+            let description = unsafe { adapter.Description.to_string() }.unwrap_or_default();
+            let up = adapter.OperStatus == IfOperStatusUp;
+            let mut unicast = adapter.FirstUnicastAddress;
+            while !unicast.is_null() {
+                // SAFETY: as above.
+                let address = unsafe { &*unicast };
+                let socket = address.Address.lpSockaddr;
+                if !socket.is_null() && unsafe { (*socket).sa_family } == AF_INET {
+                    // SAFETY: an AF_INET address is a SOCKADDR_IN.
+                    let ip = unsafe { (*socket.cast::<SOCKADDR_IN>()).sin_addr.S_un.S_addr }.to_ne_bytes();
+                    list.push(AdapterAddress { name: name.clone(), description: description.clone(), up, ipv4: ip });
+                }
+                unicast = address.Next;
+            }
+            item = adapter.Next;
+        }
+        return list;
+    }
+    Vec::new()
+}
+
+/// Elsewhere (tests only): no adapters, so Tailscale is not up.
+#[cfg(not(windows))]
+pub fn adapter_addresses() -> Vec<AdapterAddress> {
+    Vec::new()
+}
+
+#[cfg(test)]
+mod tailscale_tests {
+    use super::{has_tailnet_address, AdapterAddress};
+
+    fn at(name: &str, up: bool, ipv4: [u8; 4]) -> AdapterAddress {
+        AdapterAddress { name: name.into(), description: String::new(), up, ipv4 }
+    }
+
+    #[test]
+    fn a_tailscale_address_needs_tailscale_up_on_this_pc() {
+        assert!(has_tailnet_address(&[at("Wi-Fi", true, [192, 168, 1, 5]), at("Tailscale", true, [100, 101, 102, 103])]));
+        assert!(!has_tailnet_address(&[at("Wi-Fi", true, [100, 70, 1, 2])]), "a carrier's NAT on Wi-Fi is not Tailscale");
+        assert!(!has_tailnet_address(&[at("Tailscale", false, [100, 101, 102, 103])]), "Tailscale's adapter is down");
+        assert!(!has_tailnet_address(&[at("Tailscale", true, [100, 128, 0, 1])]), "outside 100.64/10");
+        assert!(!has_tailnet_address(&[at("WireGuard", true, [10, 8, 0, 2])]), "another VPN");
+        assert!(!has_tailnet_address(&[]));
+        let by_description = AdapterAddress { name: "Ethernet 3".into(), description: "Tailscale Tunnel".into(), up: true, ipv4: [100, 64, 0, 9] };
+        assert!(has_tailnet_address(&[by_description]));
+    }
+}

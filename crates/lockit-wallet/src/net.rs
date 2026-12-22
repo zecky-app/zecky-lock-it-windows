@@ -80,6 +80,30 @@ pub fn set_onion_gateway(port: u16) {
     ONION_GATEWAY.store(port, std::sync::atomic::Ordering::SeqCst);
 }
 
+/// Asks whether Tailscale runs on this PC; set by the app (audit NEW-03).
+static TAILSCALE_CHECK: std::sync::OnceLock<fn() -> bool> = std::sync::OnceLock::new();
+
+/// Tells this crate how to see whether Tailscale runs on this PC.
+pub fn set_tailscale_check(check: fn() -> bool) {
+    let _ = TAILSCALE_CHECK.set(check);
+}
+
+/// What the owner reads when a Tailscale address is chosen without Tailscale.
+pub const TAILSCALE_DOWN: &str = "Tailscale is not running on this PC, so Lock it does not connect to your node's Tailscale address (it would not be encrypted on the way). Start Tailscale, or choose another server in Settings › Network.";
+
+/// Whether `host` is an address in Tailscale's range, 100.64.0.0/10.
+pub fn is_tailscale_ip(host: &str) -> bool {
+    matches!(host.parse::<std::net::Ipv4Addr>(), Ok(ip) if ip.octets()[0] == 100 && (64..=127).contains(&ip.octets()[1]))
+}
+
+/// A Tailscale address is reached without TLS only while Tailscale runs on
+/// this PC: the same range is used by carriers' NAT, where the traffic would
+/// cross the carrier's network in plain text (audit NEW-03, as Lock it Mac
+/// b85f766). Without the app's check, it counts as not running.
+fn tailscale_refused(host: &str) -> bool {
+    is_tailscale_ip(host) && !TAILSCALE_CHECK.get().is_some_and(|check| check())
+}
+
 fn onion_gateway() -> u16 {
     ONION_GATEWAY.load(std::sync::atomic::Ordering::SeqCst)
 }
@@ -217,6 +241,11 @@ impl Server {
     /// Opens a connection for reading: directly, or for an onion server
     /// through the local Arti gateway.
     pub async fn connect(&self) -> Result<CompactTxStreamerClient<Channel>> {
+        if let Self::Custom { host, .. } = self {
+            if tailscale_refused(host) {
+                return Err(Error::Server(TAILSCALE_DOWN.into()));
+            }
+        }
         let uri: Uri = self.uri().parse().map_err(|e| Error::Server(format!("{e}")))?;
         let mut endpoint = Endpoint::from(uri)
             .connect_timeout(Duration::from_secs(10))
@@ -544,6 +573,22 @@ mod tests {
             let onion = Server::Custom { host: "abc.onion".into(), port: 9067 };
             let error = onion.connect().await.err().expect("no direct connection");
             assert!(error.to_string().contains("the onion gateway is not running"), "{error}");
+        });
+    }
+
+    #[test]
+    fn a_tailscale_address_is_not_reached_without_tailscale() {
+        assert!(is_tailscale_ip("100.101.102.103"));
+        assert!(!is_tailscale_ip("100.128.0.1"));
+        assert!(!is_tailscale_ip("192.168.1.20"));
+        assert!(!is_tailscale_ip("node.example.com"));
+        // Without the app's check, Tailscale counts as not running.
+        assert!(tailscale_refused("100.101.102.103"));
+        assert!(!tailscale_refused("192.168.1.20"));
+        block_on(async {
+            let node = Server::Custom { host: "100.101.102.103".into(), port: 9067 };
+            let error = node.connect().await.err().expect("not connected");
+            assert!(error.to_string().contains("Tailscale is not running on this PC"), "{error}");
         });
     }
 }

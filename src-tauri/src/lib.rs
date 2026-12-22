@@ -158,6 +158,8 @@ pub fn run() {
         .manage(onion_gateway::OnionGateway::default())
         .manage(sealit::SealSlot::default())
         .setup(|app| {
+            // A Tailscale address is used only while Tailscale runs (NEW-03).
+            lockit_wallet::set_tailscale_check(lockit_node::process::tailscale_up);
             // The lock on the window and in the taskbar, set explicitly so
             // the taskbar never falls back to a generic icon.
             if let (Some(window), Some(icon)) = (app.get_webview_window("main"), app.default_window_icon().cloned()) {
