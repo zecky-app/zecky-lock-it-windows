@@ -62,6 +62,9 @@ pub struct SyncView {
 /// The wallet's place in the app.
 #[derive(Default)]
 pub struct WalletSlot {
+    /// Tor and "Really open the lock?" as the lock held them at its last
+    /// opening, checked by the keys (audit WP5-01).
+    pub(crate) sealed_switches: Mutex<Option<(Option<bool>, Option<u32>)>>,
     /// New or typed words, waiting to be sealed into the lock.
     pending: Mutex<Option<Zeroizing<String>>>,
     /// A payment worked out and waiting for "Really open the lock?".
@@ -352,11 +355,30 @@ fn settings_path(app: &AppHandle) -> CommandResult<PathBuf> {
 }
 
 pub(crate) fn load_settings(app: &AppHandle) -> Settings {
-    settings_path(app)
+    let mut settings: Settings = settings_path(app)
         .ok()
         .and_then(|path| fs::read_to_string(path).ok())
         .and_then(|json| serde_json::from_str(&json).ok())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    // Tor and "Really open the lock?" come from the lock (audit WP5-01): as
+    // checked by the keys at the last opening, else as the lock file says (a
+    // changed lock file does not open, so a change there shows).
+    let checked = app.try_state::<WalletSlot>().and_then(|slot| slot.sealed_switches.lock().ok().and_then(|s| *s));
+    let (tor, wait) = checked.or_else(|| read_lock(app).ok().flatten().map(|v| (v.policy.send_over_tor, v.policy.open_wait))).unwrap_or((None, None));
+    if let Some(tor) = tor {
+        settings.tor = tor;
+    }
+    if let Some(wait) = wait.filter(|w| WAITS.contains(w)) {
+        settings.wait = wait;
+    }
+    settings
+}
+
+/// The lock's own Tor and "Really open the lock?" values, kept as checked.
+fn note_sealed_switches(app: &AppHandle, policy: &lockit_auth::Policy) {
+    if let Ok(mut switches) = app.state::<WalletSlot>().sealed_switches.lock() {
+        *switches = Some((policy.send_over_tor, policy.open_wait));
+    }
 }
 
 pub(crate) fn save_settings(app: &AppHandle, settings: &Settings) -> CommandResult<()> {
@@ -1500,9 +1522,18 @@ async fn open_lock_inner(app: &AppHandle, window: &WebviewWindow, typed: Typed, 
         opened.keys.retain(|(k, _)| k.kind != lockit_auth::KeyKind::SecurityKey);
         changed = true;
     }
+    // Once: Tor and "Really open the lock?" move from settings.json into the
+    // lock (audit WP5-01).
+    if opened.policy.send_over_tor.is_none() || opened.policy.open_wait.is_none() {
+        let old = load_settings(app);
+        opened.policy.send_over_tor.get_or_insert(old.tor);
+        opened.policy.open_wait.get_or_insert(old.wait);
+        changed = true;
+    }
     if changed {
         reseal(app, &opened)?;
     }
+    note_sealed_switches(app, &opened.policy);
     if removal_due {
         crate::rules::finish_removal(app);
     }
@@ -1993,38 +2024,43 @@ pub async fn settings_set_server(
     Ok(format!("Connected. The network is at block {tip}."))
 }
 
-/// Sends payments over Tor, or not. Switching on goes straight through;
-/// switching off asks the owner first (every key of the lock, and the code),
-/// as on Lock it Mac (ENG-01): without Tor, a payment leaves from this PC's
-/// internet address. The window warns first while a payment still waits.
+/// Sends payments over Tor, or not. Kept in the lock (audit WP5-01), so
+/// every change asks every key of the lock, and the code. Without Tor, a
+/// payment leaves from this PC's internet address (ENG-01); the window warns
+/// first while a payment still waits.
 #[tauri::command]
 pub async fn settings_set_tor(app: AppHandle, window: WebviewWindow, on: bool, typed: Typed) -> CommandResult<()> {
     let mut settings = load_settings(&app);
-    if !on && settings.tor {
-        drop(ask_the_keys(&app, &window, typed).await?);
+    if on == settings.tor {
+        return Ok(());
     }
-    if on != settings.tor {
-        crate::rules::log(&app, format!("Send payments over Tor: {}", if on { "on" } else { "off" }));
-    }
+    // Kept in the lock, so every change asks the keys (audit WP5-01).
+    let mut opened = open_fully(&app, &window, typed).await?;
+    opened.policy.send_over_tor = Some(on);
+    reseal(&app, &opened)?;
+    note_sealed_switches(&app, &opened.policy);
+    crate::rules::log(&app, format!("Send payments over Tor: {}", if on { "on" } else { "off" }));
     settings.tor = on;
     save_settings(&app, &settings)
 }
 
-/// How long "Really open the lock?" waits. Making it longer goes straight
-/// through; making it shorter asks the keys first, as on Lock it Mac.
+/// How long "Really open the lock?" waits. Kept in the lock (audit WP5-01),
+/// so every change asks the keys.
 #[tauri::command]
 pub async fn settings_set_wait(app: AppHandle, window: WebviewWindow, seconds: u32, typed: Typed) -> CommandResult<()> {
     if !WAITS.contains(&seconds) {
         return Err(problem("choose 10, 5 or 3 seconds, or Don't ask"));
     }
     let mut settings = load_settings(&app);
-    let weaker = seconds < settings.wait || (seconds == 0 && settings.wait != 0);
-    if weaker {
-        drop(ask_the_keys(&app, &window, typed).await?);
-        crate::rules::log(&app, if seconds == 0 { "Really open the lock?: don't ask".into() } else { format!("Really open the lock?: {seconds} seconds") });
-    } else {
-        crate::rules::log(&app, format!("Really open the lock?: {seconds} seconds"));
+    if seconds == settings.wait {
+        return Ok(());
     }
+    // Kept in the lock, so every change asks the keys (audit WP5-01).
+    let mut opened = open_fully(&app, &window, typed).await?;
+    opened.policy.open_wait = Some(seconds);
+    reseal(&app, &opened)?;
+    note_sealed_switches(&app, &opened.policy);
+    crate::rules::log(&app, if seconds == 0 { "Really open the lock?: don't ask".into() } else { format!("Really open the lock?: {seconds} seconds") });
     settings.wait = seconds;
     save_settings(&app, &settings)
 }

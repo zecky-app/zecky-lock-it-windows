@@ -96,6 +96,14 @@ pub struct Policy {
     /// Only send to saved addresses.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub only_saved: bool,
+    /// Send payments over Tor (Settings › Network). Kept in the lock, not in
+    /// settings.json, so another program cannot switch it off (audit WP5-01).
+    /// `None`: not moved here yet; Lock it moves it at the next opening.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub send_over_tor: Option<bool>,
+    /// Seconds of "Really open the lock?" (0 is Don't ask), as above.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open_wait: Option<u32>,
 }
 
 /// One saved address.

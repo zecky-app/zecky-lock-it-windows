@@ -249,6 +249,8 @@ fn the_time_lock_is_inside_the_lock_and_cannot_be_edited_out() {
         time_lock_hours: 72,
         contacts: vec![lockit_auth::Contact { name: "Me".into(), address: "u1abc".into() }],
         only_saved: true,
+        send_over_tor: Some(false),
+        open_wait: Some(3),
         ..Default::default()
     };
     let vault = Vault::seal_with_policy(PHRASE, vec![hello.enroll("This PC").unwrap()], policy.clone()).unwrap();
@@ -256,6 +258,15 @@ fn the_time_lock_is_inside_the_lock_and_cannot_be_edited_out() {
     let read = Vault::from_json(&json).unwrap();
     assert_eq!(read.policy, policy);
     assert_eq!(read.open_with(|key| hello.unlock(key)).unwrap().as_slice(), PHRASE);
+
+    // Or switches sending over Tor back on behalf of the owner (WP5-01):
+    // any change to the switches stops the lock from opening.
+    let mut tampered = read.clone();
+    tampered.policy.send_over_tor = None;
+    assert!(matches!(tampered.open_with(|key| hello.unlock(key)), Err(Error::WrongKeyOrDamaged)));
+    let mut tampered = read.clone();
+    tampered.policy.open_wait = Some(0);
+    assert!(matches!(tampered.open_with(|key| hello.unlock(key)), Err(Error::WrongKeyOrDamaged)));
 
     // Someone edits the file to switch the time lock off, or removes it.
     let mut tampered = read.clone();

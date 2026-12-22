@@ -115,10 +115,12 @@ async def main():
                 await pg.click("#confirm-go"); await pg.wait_for_timeout(400)
                 calls = await pg.evaluate("window.__calls.filter(c => c[0] === 'settings_set_tor').map(c => c[1])")
                 check(f"tor off (waiting={unsent}): set with the typed keys", calls[-1:] and calls[-1]["on"] is False and "typed" in calls[-1], calls)
+                # WP5-01: Tor is kept in the lock, so switching it on asks the keys too.
                 await pg.click("#settings-tor"); await pg.wait_for_timeout(300)
-                check("tor on: no question", not await pg.is_visible("#confirm"))
-                calls = await pg.evaluate("window.__calls.filter(c => c[0] === 'settings_set_tor').map(c => c[1].on)")
-                check("tor on: set straight away", calls[-1:] == [True], calls)
+                check("tor on: owner asked", await pg.is_visible("#confirm"))
+                await pg.click("#confirm-go"); await pg.wait_for_timeout(400)
+                calls = await pg.evaluate("window.__calls.filter(c => c[0] === 'settings_set_tor').map(c => c[1])")
+                check("tor on: set with the typed keys", calls[-1:] and calls[-1]["on"] is True and "typed" in calls[-1], calls)
                 check(f"no page errors (tor, waiting={unsent})", not pg.errors, pg.errors)
                 await pg.close()
             # Mac WP2-06: "Use this server" asks the owner; the same server does not.
