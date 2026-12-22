@@ -10,8 +10,8 @@ Please read this before installing.
 2. Payments are final. A Zcash payment cannot be cancelled or reversed.
    Check the address and the amount before you send.
 
-3. This is test software (beta). It may contain bugs that cause loss of
-   funds. Use only amounts you can afford to lose.
+3. Bugs. Like any software, Lock it may contain bugs that cause loss of
+   funds.
 
 4. No custody, no service. The author never holds your keys, your words or
    your money, and runs no service for you. Lock it talks to the Zcash

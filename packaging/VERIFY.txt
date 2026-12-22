@@ -2,10 +2,10 @@ Checking your download (2 minutes, worth it for a wallet)
 
 1. The checksum. In PowerShell, in the folder with the download:
 
-     Get-FileHash .\ZeckyLockIt-0.1.0-beta.9-setup.exe
+     Get-FileHash .\ZeckyLockIt-0.2.0-setup.exe
 
    The long number must match the line for that file in SHA256SUMS.txt.
-   (Portable zip: same, with ZeckyLockIt-0.1.0-beta.9-portable.zip.)
+   (Portable zip: the same, with ZeckyLockIt-0.2.0-portable.zip.)
 
 2. The signature on SHA256SUMS.txt (proves the list itself came from me).
    With Gpg4win (gpg4win.org) or any GnuPG:
@@ -13,7 +13,18 @@ Checking your download (2 minutes, worth it for a wallet)
      gpg --import zecky-release-key.asc
      gpg --verify SHA256SUMS.txt.asc SHA256SUMS.txt
 
-   It must say "Good signature". The key's fingerprint is published on the
-   GitHub release page and on X; compare it there.
+   It must say "Good signature". The key's fingerprint is
+   5FAF 9FC6 6F04 5B5F 7148 4960 77EB 552B C4BF DDD8; it is also on the
+   GitHub release page and on X. Compare it there.
 
 Both match? Then the file is exactly what was released.
+
+3. For developers: the source. The release's tag (v0.2.0+b3-..., on the
+   release page) binds the source to a BLAKE3 digest with git-bolt. In a
+   clone of github.com/zecky-app/zecky-lock-it-windows:
+
+     git bolt tag --verify '<the tag>'
+
+   The node programs inside (node\zakurad.exe, zainod.exe, arti.exe) can be
+   rebuilt byte for byte with scripts/repro-node-windows.sh; their SHA-256
+   are in the release notes, and Lock it checks them before it starts them.

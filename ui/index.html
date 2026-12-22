@@ -56,14 +56,13 @@
       <button type="button" class="brass" id="welcome-create">Create a new wallet</button>
       <button type="button" class="secondary" id="welcome-restore">Restore with 24 words</button>
       <div class="card pad first-steps">
-        <p class="card-title">Testing Lock it? Three steps</p>
+        <p class="card-title">First steps</p>
         <ol class="small">
           <li>Create a wallet and write the 24 words on paper.</li>
-          <li>Receive a small amount (under 0.1 ZEC) and wait until it shows.</li>
+          <li>Receive a small amount and wait until it shows.</li>
           <li>Send part of it back. Something odd? Settings › About › Report a problem.</li>
         </ol>
       </div>
-      <p class="quiet center test-note">Beta. Use small amounts only.</p>
     </section>
 
     <section id="view-words" class="view" hidden>
@@ -303,8 +302,7 @@
     <section class="sheet" id="sheet-seal" hidden>
       <div class="sheet-head">
         <div><p class="eyebrow">SIGNING DEVICE</p><h2 class="sheet-title" id="seal-title">Pair a signing device</h2>
-        <p class="sheet-sub" id="seal-sub">The keys stay on your Cupcake or Keystone. This PC only sees the balance and builds payments.</p>
-        <p class="small beta-warning">Experimental on Windows: try it with a tiny amount first.</p></div>
+        <p class="sheet-sub" id="seal-sub">The keys stay on your Cupcake or Keystone. This PC only sees the balance and builds payments.</p></div>
         <button type="button" class="done" id="seal-close">Cancel</button>
       </div>
       <div class="sheet-scroll seal-body">
@@ -313,7 +311,6 @@
           <label class="field"><span>Amount (ZEC)</span><input class="input" id="seal-amount" inputmode="decimal" autocomplete="off" placeholder="0.01"></label>
           <label class="field"><span>Note (private, optional)</span><input class="input" id="seal-memo" maxlength="500" autocomplete="off"></label>
           <div class="card pad seal-summary" id="seal-summary" hidden></div>
-          <p class="small beta-warning" id="seal-small-note">This is a beta. Please keep amounts small while testing (under 0.1 ZEC).</p>
           <button type="button" class="brass" id="seal-work">Work it out</button>
           <button type="button" class="brass" id="seal-show" hidden>Show it to my signing device</button>
         </div>
@@ -429,7 +426,6 @@
         <div class="send-avail-row"><p class="send-available" id="send-available"></p><button type="button" class="chip" id="send-max" aria-pressed="false">Max</button></div>
         <p class="small quiet" id="send-max-note" hidden>Everything available, minus the network fee. The exact amount is on the next screen.</p>
         <label class="check send-fee-row" id="send-fee-row"><input type="checkbox" id="send-fee-included"> <span id="send-fee-text">Include the network fee in this amount</span></label>
-        <p class="small beta-warning" id="send-beta" hidden>This is a beta. Please keep amounts small while testing (under 0.1 ZEC).</p>
         <label class="field"><span>Private note (optional)</span><input class="input" id="send-memo" maxlength="512" placeholder="Only the receiver can read this"></label>
       </form>
       <div id="send-batch" class="batch" hidden>

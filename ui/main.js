@@ -1311,12 +1311,7 @@ async function finishAdding() {
   }
 }
 
-// ---------- Beta: small amounts, problem reports ----------
-
-$("send-amount").addEventListener("input", () => {
-  const value = Number($("send-amount").value.replace(",", "."));
-  $("send-beta").hidden = !(value > 0.1);
-});
+// ---------- Problem reports ----------
 
 // The report goes into a public GitHub issue: which kind of server only,
 // never its name (an own server, a home node or an onion address stays
@@ -3878,9 +3873,6 @@ const CHAPTERS = [
   ]],
   ["What Zecky never does", "No account, no tracking.", [
     "No account, no analytics, no tracking, no ads. Lock it never sends your words, balance or history anywhere.",
-  ], []],
-  ["Where it stands", "Early software.", [
-    "Lock it for Windows is new and in testing. Start with small amounts, and keep your 24 words on paper.",
   ], []],
 ];
 

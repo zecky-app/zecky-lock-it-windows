@@ -1,10 +1,8 @@
-Zecky Lock it for Windows - 0.1.0 beta 9
+Zecky Lock it for Windows
 
 A calm, self-custody Zcash wallet. Your 24 words stay on this PC, sealed by
 the keys you choose (Windows Hello, a passphrase, a Zecky code, a security
 key). Go Max runs your own pruned Zcash node. Seal it lets a phone sign.
-
-THIS IS A BETA. Use small amounts only (under 0.1 ZEC).
 
 Not code-signed: Windows SmartScreen will warn. Click "More info", then
 "Run anyway". Check the download first: see VERIFY.txt.
@@ -32,9 +30,6 @@ Removing the app does not remove this folder.
 
 Your 24 words are shown once, when you create a wallet. Write them on
 paper. They are the only way back if this PC is lost.
-
-Seal it (signing on your phone) is experimental on Windows: try it with a
-tiny amount first.
 
 IF SOMETHING DOESN'T WORK
 

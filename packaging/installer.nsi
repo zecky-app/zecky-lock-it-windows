@@ -4,7 +4,7 @@ SetCompressor /SOLID lzma
 !include "MUI2.nsh"
 
 !define NAME "Zecky Lock it"
-!define VERSION "0.1.0-beta.17"
+!define VERSION "0.2.0"
 !define PUBLISHER "Zecky"
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\ZeckyLockIt"
 
@@ -25,7 +25,7 @@ VIAddVersionKey "LegalCopyright" "Zecky"
 !define MUI_ICON "icon.ico"
 !define MUI_UNICON "icon.ico"
 !define MUI_WELCOMEPAGE_TITLE "Zecky Lock it ${VERSION}"
-!define MUI_WELCOMEPAGE_TEXT "A calm, self-custody Zcash wallet.$\r$\n$\r$\nThis is a beta: use small amounts only (under 0.1 ZEC).$\r$\n$\r$\nYour wallet is kept in your Windows profile, not in the program folder, and stays when Lock it is removed."
+!define MUI_WELCOMEPAGE_TEXT "A calm, self-custody Zcash wallet.$\r$\n$\r$\nYour wallet is kept in your Windows profile, not in the program folder, and stays when Lock it is removed."
 !define MUI_FINISHPAGE_RUN "$INSTDIR\Zecky Lock it.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "Start Zecky Lock it"
 !define MUI_FINISHPAGE_SHOWREADME "$INSTDIR\READ-ME-FIRST.txt"
