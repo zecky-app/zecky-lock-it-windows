@@ -3180,7 +3180,7 @@ function renderServerChips() {
     ? "Your own node on your home network, without TLS: the traffic stays inside your home. Lock it cannot check that this address is really your node. On another Wi-Fi, a stranger's device with the same numbers could answer: it cannot take anything, but it could hide or delay payments. Away from home, use your node's Tailscale address."
     : serverChoice === -1 && /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(own)
       ? "Your own node through Tailscale: the connection is encrypted by Tailscale and only reaches your tailnet. Lock it cannot prove it is your node, so only use the address your node shows you. Lock it uses a Tailscale address only while Tailscale runs on this PC; otherwise it does not connect, so the traffic never crosses another network unencrypted."
-      : "Encrypted (TLS). The server sees this PC's internet address, never your words or balance. With Go Max up to date, Lock it reads from your own node instead.";
+      : "Encrypted (TLS). The server sees this PC's internet address, and your transparent address (it can see what that address holds); never your words or your shielded Zcash. With Go Max up to date, Lock it reads from your own node instead.";
 }
 
 $("server-own").addEventListener("input", renderServerChips);
@@ -3862,7 +3862,7 @@ const CHAPTERS = [
     "Go Max's wallet service logs only warnings, so its log holds no addresses. To find a fault, start Lock it once with --go-max-detailed-logs: that launch logs more, the next one does not. Nothing is remembered.",
   ]],
   ["What others can see", "The server.", [
-    "Lock it talks to one Zcash server (zec.rocks by default) over an encrypted connection. The server sees this PC's internet address, never your words or your balance. Choosing another server asks your keys first.",
+    "Lock it talks to one Zcash server (zec.rocks by default) over an encrypted connection. The server sees this PC's internet address. Like every light wallet, Lock it also asks it about your transparent address, so the server can see what that address holds. For your shielded Zcash, Lock it downloads every block and finds your payments on this PC, so the server cannot tell which payments are yours. It never sees your words or what your shielded Zcash holds. Your own node (Go Max or Rock it) keeps all of this on your own hardware. Choosing another server asks your keys first.",
   ], [
     "Payments you send leave over Tor, each on its own connection, to two public Zcash servers, never the one Lock it reads from: they see a payment arriving from Tor, not this PC's internet address. If Tor cannot connect, the payment waits and you are told. You can switch this off in Settings › Network; that asks your keys first, and warns you while a payment still waits for Tor. The switch, like the pause of \"Really open the lock?\", is kept inside the lock, so another program on this PC cannot change it.",
     "With Go Max up to date, Lock it uses no server at all for reading: it reads the chain from its own node on this PC.",
