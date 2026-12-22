@@ -192,6 +192,92 @@ fn save_keyring(app: &AppHandle, ring: &[RingEntry]) -> CommandResult<()> {
     fs::rename(&fresh, &path).map_err(|e| problem(format!("the key ring could not be saved: {e}")))
 }
 
+/// A handover of the lock to the next wallet (`keyring_erase_main`), written
+/// down before the new seal is made. If Lock it stops after the new seal, the
+/// next opening with the new words finishes it: the key ring sealed with the
+/// new words, the wallet file's lead wallet, the settings. With the old words
+/// the new seal was never made, and the note goes (audit WP1-03, as Lock it
+/// Mac ec3c038). Before this, a stop between the seal and the key ring left
+/// the other wallets sealed with words no longer on this PC.
+#[derive(Serialize, Deserialize)]
+struct Handover {
+    /// `handover_tag` of the new lock words.
+    tag: String,
+    /// The wallet the lock passes to.
+    successor: String,
+    /// The erased wallet, if known.
+    old_main: Option<String>,
+    /// The key ring, sealed with the new lock words.
+    ring: Vec<RingEntry>,
+}
+
+const HANDOVER_FILE: &str = "handover.json";
+
+/// A tag of the lock words, to tell which words a handover note belongs to.
+/// One-way: it reveals nothing about the words.
+fn handover_tag(phrase: &str) -> CommandResult<String> {
+    use sha2::{Digest, Sha256};
+    let seed = lockit_wallet::phrase_to_seed(phrase)?;
+    let mut hash = Sha256::new();
+    hash.update(b"zecky-lockit/handover/v1");
+    hash.update(seed.expose_secret());
+    Ok(hash.finalize().iter().map(|b| format!("{b:02x}")).collect())
+}
+
+fn save_handover(app: &AppHandle, handover: &Handover) -> CommandResult<()> {
+    let json = serde_json::to_vec(handover).map_err(|e| problem(e.to_string()))?;
+    let path = data_dir(app)?.join(HANDOVER_FILE);
+    let fresh = path.with_extension("new.json");
+    fs::write(&fresh, json).map_err(|e| problem(format!("the handover could not be written down: {e}")))?;
+    fs::rename(&fresh, &path).map_err(|e| problem(format!("the handover could not be written down: {e}")))
+}
+
+/// Everything after the new seal, in an order that can run twice: the key
+/// ring, the lead wallet in the wallet file, the settings, then the note.
+async fn finish_handover(app: &AppHandle, handover: Handover) -> CommandResult<()> {
+    save_keyring(app, &handover.ring)?;
+    let main = main_wallet(app)?;
+    let id = handover.successor.clone();
+    tauri::async_runtime::spawn_blocking(move || -> lockit_wallet::Result<()> {
+        // Already moved (a stop after this step): nothing to do.
+        if main.accounts()?.iter().any(|a| a.main && a.id == id) {
+            return Ok(());
+        }
+        main.hand_over_to(&id)
+    })
+    .await
+    .map_err(|e| problem(e.to_string()))??;
+    let mut settings = load_settings(app);
+    if let Some(old) = &handover.old_main {
+        settings.names.remove(old);
+    }
+    settings.order.retain(|o| o != &handover.successor);
+    settings.hidden.retain(|o| o != &handover.successor);
+    settings.current = None;
+    save_settings(app, &settings)?;
+    let _ = fs::remove_file(data_dir(app)?.join(HANDOVER_FILE));
+    Ok(())
+}
+
+/// On every opening: a handover note of these words is finished; one of
+/// other words (the new seal was never made) or one that can't be read goes.
+/// A finish that fails is tried again at the next opening.
+async fn finish_interrupted_handover(app: &AppHandle, phrase: &str) {
+    let Ok(path) = data_dir(app).map(|d| d.join(HANDOVER_FILE)) else { return };
+    let Ok(bytes) = fs::read(&path) else { return };
+    let handover = serde_json::from_slice::<Handover>(&bytes).ok();
+    match (handover, handover_tag(phrase)) {
+        (Some(handover), Ok(tag)) if handover.tag == tag => {
+            if finish_handover(app, handover).await.is_ok() {
+                crate::rules::log(app, "An interrupted handover of the lock was finished".into());
+            }
+        }
+        _ => {
+            let _ = fs::remove_file(&path);
+        }
+    }
+}
+
 /// The words that sign for the wallet on screen: the main words, or an
 /// extra wallet's words opened with them.
 fn signing_phrase(app: &AppHandle, main_phrase: &Zeroizing<String>) -> CommandResult<Zeroizing<String>> {
@@ -1399,6 +1485,7 @@ async fn open_lock_inner(app: &AppHandle, window: &WebviewWindow, typed: Typed, 
     if removal_due {
         crate::rules::finish_removal(app);
     }
+    finish_interrupted_handover(app, &opened.phrase).await;
     Ok(opened)
 }
 
@@ -2167,20 +2254,13 @@ pub async fn keyring_erase_main(app: AppHandle, window: WebviewWindow, slot: Sta
         moved.push(RingEntry { id: entry.id.clone(), sealed: lockit_auth::keyring::seal_words(new_seed.expose_secret(), &other)? });
     }
     let old_main = main_wallet(&app)?.accounts()?.into_iter().find(|a| a.main).map(|a| a.id);
-    // The lock first: from here on it holds the successor's words.
+    // Written down before the new seal, so a stop after it is finished at the
+    // next opening (audit WP1-03).
+    let handover = Handover { tag: handover_tag(&words)?, successor: successor.id.clone(), old_main, ring: moved };
+    save_handover(&app, &handover)?;
+    // The lock: from here on it holds the successor's words.
     reseal(&app, &OpenedLock { phrase: words, keys: opened.keys, policy: opened.policy })?;
-    save_keyring(&app, &moved)?;
-    let main = main_wallet(&app)?;
-    let id = successor.id.clone();
-    tauri::async_runtime::spawn_blocking(move || main.hand_over_to(&id)).await.map_err(|e| problem(e.to_string()))??;
-    let mut settings = load_settings(&app);
-    if let Some(old) = old_main {
-        settings.names.remove(&old);
-    }
-    settings.order.retain(|o| o != &successor.id);
-    settings.hidden.retain(|o| o != &successor.id);
-    settings.current = None;
-    save_settings(&app, &settings)?;
+    finish_handover(&app, handover).await?;
     wallet_close_lock(slot.clone());
     Ok(successor.id)
 }
