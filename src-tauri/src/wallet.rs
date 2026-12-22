@@ -94,7 +94,7 @@ pub struct WalletSlot {
     /// Recent sync problems, newest first, at most 5 (as Lock it Mac).
     problems: Mutex<Vec<SyncProblem>>,
     /// Where the last round read from, for handing payments over.
-    reading: Mutex<Option<Server>>,
+    pub(crate) reading: Mutex<Option<Server>>,
     /// Go Max notes for its page: older blocks from the server, the wallet
     /// quiet on the node, the server not answering after Go Max.
     notes: Mutex<NodeNotes>,

@@ -182,8 +182,25 @@ fn on_built_in_server(app: &AppHandle) -> bool {
     state == "up_to_date" && lockit_wallet::PUBLIC_SERVERS.contains(&server.as_str())
 }
 
+/// The network's height as the time lock counts it (audit WP2-03, as Lock
+/// it Mac 899faf3): as reported only while Lock it reads from a built-in
+/// server or its own Go Max node; on any other server, no faster than the
+/// clock's estimate.
 fn network_height(app: &AppHandle) -> u32 {
-    crate::wallet::wallet(app).ok().and_then(|w| w.balance().ok()).map(|b| b.chain_tip).unwrap_or(0)
+    let reported = crate::wallet::wallet(app).ok().and_then(|w| w.balance().ok()).map(|b| b.chain_tip).unwrap_or(0);
+    let reading = app.state::<WalletSlot>().reading.lock().ok().and_then(|r| r.clone());
+    let trusted = matches!(reading, Some(lockit_wallet::Server::Public { .. } | lockit_wallet::Server::OwnNode { .. }));
+    counted_height(reported, trusted, now())
+}
+
+/// A trusted source's height, capped by the clock plus a margin; any other
+/// source's no higher than the clock's estimate.
+pub(crate) fn counted_height(reported: u32, trusted: bool, now: i64) -> u32 {
+    if trusted {
+        lockit_wallet::plausible_tip(reported, now)
+    } else {
+        reported.min(lockit_wallet::estimated_tip(now))
+    }
 }
 
 /// The 48 hours of "Lost my keys" have passed, by the clock and by the
@@ -898,6 +915,23 @@ mod tries_tests {
         // No height known when it started: nothing passes until one is.
         let unknown = Tries::default().counted(now, 0).counted(now, 0).counted(now, 0);
         assert!(unknown.wait_left(now + 100, tip).is_some());
+    }
+}
+
+#[cfg(test)]
+mod counted_height_tests {
+    use super::counted_height;
+    use lockit_wallet::estimated_tip;
+
+    #[test]
+    fn only_trusted_sources_count_blocks_as_reported() {
+        let now = 1_800_000_000;
+        let estimate = estimated_tip(now);
+        let far_ahead = estimate + 1_000_000;
+        assert_eq!(counted_height(far_ahead, false, now), estimate);
+        assert_eq!(counted_height(estimate - 10, false, now), estimate - 10);
+        assert_eq!(counted_height(far_ahead, true, now), estimate + 5_000);
+        assert_eq!(counted_height(estimate + 5, true, now), estimate + 5);
     }
 }
 
