@@ -356,10 +356,23 @@ async fn submit_to(client: &mut CompactTxStreamerClient<Channel>, raw: &[u8], la
     Ok(())
 }
 
+/// The built-in servers a payment over Tor goes to: two, never the server
+/// Lock it reads from. That one sees this PC's internet address with every
+/// sync, and a payment arriving from Tor a minute later would link the two
+/// (audit WP5-02, as Lock it Mac cd169fa). The owner's own node is never
+/// among them either: Tor cannot reach it.
+pub(crate) fn tor_send_servers(reading_from: &Server) -> Vec<&'static str> {
+    let reading = match reading_from {
+        Server::Public { host } | Server::Custom { host, .. } => host.to_ascii_lowercase(),
+        _ => String::new(),
+    };
+    PUBLIC_SERVERS.iter().copied().filter(|host| *host != reading).take(2).collect()
+}
+
 /// Hands a payment to the network.
 ///
-/// Over Tor: to two public servers at once, each on its own circuit; succeeds
-/// if at least one accepted it. Never falls back to a direct connection by
+/// Over Tor: to two built-in public servers at once (never the one Lock it
+/// reads from), each on its own circuit; succeeds if at least one accepted it. Never falls back to a direct connection by
 /// itself: if Tor fails, the error says so and the app asks first.
 pub(crate) async fn submit(raw: &[u8], reading_from: &Server, over_tor: bool, tor_dir: &Path) -> Result<Vec<String>> {
     if !over_tor {
@@ -370,19 +383,7 @@ pub(crate) async fn submit(raw: &[u8], reading_from: &Server, over_tor: bool, to
 
     let _ = tor_dir;
 
-    // The public server being read from (if not your own node), then the built-in ones.
-    let mut hosts: Vec<String> = Vec::new();
-    // Never the owner's own node: it would announce the payment from this
-    // PC's internet address. A public server being read from goes first.
-    if let Server::Public { host } = reading_from {
-        hosts.push(host.clone());
-    }
-    for host in PUBLIC_SERVERS {
-        if !hosts.iter().any(|h| h == host) {
-            hosts.push(host.to_owned());
-        }
-    }
-    hosts.truncate(2);
+    let hosts: Vec<String> = tor_send_servers(reading_from).into_iter().map(str::to_owned).collect();
 
     let attempts = hosts.iter().map(|host| {
         let host = host.clone();
@@ -450,6 +451,19 @@ mod tests {
         assert_eq!(rates["usd"], 45.12);
         assert_eq!(rates["btc"], 0.00051234);
         assert!(rates_from(&serde_json::json!({"bitcoin": {}})).is_err());
+    }
+
+    /// Audit WP5-02: over Tor, never the server Lock it reads from.
+    #[test]
+    fn tor_payments_never_go_to_the_server_lock_it_reads_from() {
+        let public = |host: &str| Server::Public { host: host.to_owned() };
+        assert_eq!(tor_send_servers(&public("zec.rocks")), ["eu.zec.rocks", "na.zec.rocks"]);
+        assert_eq!(tor_send_servers(&public("EU.zec.rocks")), ["zec.rocks", "na.zec.rocks"]);
+        assert_eq!(tor_send_servers(&Server::default_public()), ["eu.zec.rocks", "na.zec.rocks"]);
+        let typed = Server::Custom { host: "Zec.Rocks".into(), port: 443 };
+        assert_eq!(tor_send_servers(&typed), ["eu.zec.rocks", "na.zec.rocks"]);
+        let own = Server::Custom { host: "127.0.0.1".into(), port: 8137 };
+        assert_eq!(tor_send_servers(&own), ["zec.rocks", "eu.zec.rocks"]);
     }
 
     #[test]

@@ -3093,7 +3093,7 @@ function renderSettings() {
   $("settings-tor").checked = s.tor;
   const tor = $("tor-note");
   tor.textContent = s.tor
-    ? "Your payments leave over Tor, each on its own connection, to a public server that cannot see this PC's internet address. If Tor cannot connect, the payment waits; it is never sent another way by itself. Switching Tor off asks your keys first. Reading the chain does not go over Tor: the server you read from sees this PC's internet address. Read from Go Max or an onion server to keep that private too."
+    ? "Your payments leave over Tor, each on its own connection, to two public servers, never the one Lock it reads from; they cannot see this PC's internet address. If Tor cannot connect, the payment waits; it is never sent another way by itself. Switching Tor off asks your keys first. Reading the chain does not go over Tor: the server you read from sees this PC's internet address. Read from Go Max or an onion server to keep that private too."
     : "Your payments go to the server above, which sees this PC's internet address. With your own node, other Zcash nodes see the payment coming from your internet address.";
   tor.className = `small ${s.tor ? "quiet" : "gold"}`;
   // Display
@@ -3854,7 +3854,7 @@ const CHAPTERS = [
   ["What others can see", "The server.", [
     "Lock it talks to one Zcash server (zec.rocks by default) over an encrypted connection. The server sees this PC's internet address, never your words or your balance. Choosing another server asks your keys first.",
   ], [
-    "Payments you send leave over Tor, each on its own connection, to a public Zcash server: it sees a payment arriving from Tor, not this PC's internet address. If Tor cannot connect, the payment waits and you are told. You can switch this off in Settings › Network; that asks your keys first, and warns you while a payment still waits for Tor.",
+    "Payments you send leave over Tor, each on its own connection, to two public Zcash servers, never the one Lock it reads from: they see a payment arriving from Tor, not this PC's internet address. If Tor cannot connect, the payment waits and you are told. You can switch this off in Settings › Network; that asks your keys first, and warns you while a payment still waits for Tor.",
     "With Go Max up to date, Lock it uses no server at all for reading: it reads the chain from its own node on this PC.",
     "Value is off unless you choose a currency. Then, about every 15 minutes, Lock it asks two price sources picked at random (CoinPaprika, Kraken, Coinbase, CoinGecko) and shows a price only when they agree within 2%. The last agreed price stays, with its age once it is older than an hour. While payments go over Tor (the default), the price does too, each source on a connection of its own, so no source sees this PC's internet address; every Lock it asks the same question, so the currency you chose is not revealed either.",
     "Check for updates (Settings › About) asks GitHub for the newest version, only when you press it: GitHub sees this PC's internet address. Lock it never checks by itself and never downloads an update.",
