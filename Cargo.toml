@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/lockit-auth", "crates/lockit-node", "crates/lockit-tor", "crates/lockit-wallet", "src-tauri"]
 
 [workspace.package]
-version = "0.0.1"
+version = "0.6.0"
 edition = "2021"
 license = "Apache-2.0"
 authors = ["Zecky <dev@zecky.app>"]

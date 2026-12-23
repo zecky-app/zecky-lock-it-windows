@@ -2,10 +2,10 @@ Checking your download (2 minutes, worth it for a wallet)
 
 1. The checksum. In PowerShell, in the folder with the download:
 
-     Get-FileHash .\ZeckyLockIt-0.2.0-setup.exe
+     Get-FileHash .\ZeckyLockIt-0.6.0-setup.exe
 
    The long number must match the line for that file in SHA256SUMS.txt.
-   (Portable zip: the same, with ZeckyLockIt-0.2.0-portable.zip.)
+   (Portable zip: the same, with ZeckyLockIt-0.6.0-portable.zip.)
 
 2. The signature on SHA256SUMS.txt (proves the list itself came from me).
    With Gpg4win (gpg4win.org) or any GnuPG:
@@ -19,7 +19,7 @@ Checking your download (2 minutes, worth it for a wallet)
 
 Both match? Then the file is exactly what was released.
 
-3. For developers: the source. The release's tag (v0.2.0+b3-..., on the
+3. For developers: the source. The release's tag (v0.6.0+b3-..., on the
    release page) binds the source to a BLAKE3 digest with git-bolt. In a
    clone of github.com/zecky-app/zecky-lock-it-windows:
 

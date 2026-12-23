@@ -3846,7 +3846,7 @@ dependencies = [
 
 [[package]]
 name = "lockit-auth"
-version = "0.0.1"
+version = "0.6.0"
 dependencies = [
  "argon2",
  "base64 0.22.1",
@@ -3864,7 +3864,7 @@ dependencies = [
 
 [[package]]
 name = "lockit-node"
-version = "0.0.1"
+version = "0.6.0"
 dependencies = [
  "base64 0.22.1",
  "libc",
@@ -3880,7 +3880,7 @@ dependencies = [
 
 [[package]]
 name = "lockit-tor"
-version = "0.0.1"
+version = "0.6.0"
 dependencies = [
  "arti-client",
  "rustls",
@@ -3897,7 +3897,7 @@ dependencies = [
 
 [[package]]
 name = "lockit-wallet"
-version = "0.0.1"
+version = "0.6.0"
 dependencies = [
  "async-trait",
  "bip0039",
@@ -10238,7 +10238,7 @@ dependencies = [
 
 [[package]]
 name = "zecky-lock-it"
-version = "0.0.1"
+version = "0.6.0"
 dependencies = [
  "lockit-auth",
  "lockit-node",

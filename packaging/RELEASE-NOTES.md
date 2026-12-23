@@ -1,8 +1,11 @@
-# Zecky Lock it for Windows 0.2.0
+# Zecky Lock it for Windows 0.6.0
 
 A calm, self-custody Zcash wallet for Windows, with Go Max: your own pruned Zcash
 node, optional, on your PC. Free and open source (Apache-2.0). The first public
 release after 17 betas.
+
+All Zecky apps (Lock it for Mac and Windows, Rock it for Umbrel and iPhone) now share one
+version number and are released and fixed together; 0.6.0 is the first public one.
 
 Install it over any beta from 15 on: your wallet and Go Max's data stay. From beta 14 or
 older, **back up your wallet first**: on its first start the wallet file is upgraded
@@ -12,8 +15,8 @@ older, **back up your wallet first**: on its first start the wallet file is upgr
 
 | File | What |
 |---|---|
-| `ZeckyLockIt-0.2.0-setup.exe` | Installer. Per-user, no admin rights needed. |
-| `ZeckyLockIt-0.2.0-portable.zip` | The same app as a folder: unzip and run `Zecky Lock it.exe`. |
+| `ZeckyLockIt-0.6.0-setup.exe` | Installer. Per-user, no admin rights needed. |
+| `ZeckyLockIt-0.6.0-portable.zip` | The same app as a folder: unzip and run `Zecky Lock it.exe`. |
 | `SHA256SUMS.txt`, `SHA256SUMS.txt.asc` | Checksums, and my signature on them. |
 | `zecky-release-key.asc` | My public signing key. Fingerprint: `5FAF 9FC6 6F04 5B5F 7148 4960 77EB 552B C4BF DDD8`. |
 | `VERIFY.txt` | How to check the download, in two minutes. |
@@ -24,8 +27,8 @@ Not code-signed yet: Windows SmartScreen may ask you to confirm ("More info", th
 SHA-256 (the same as in `SHA256SUMS.txt`):
 
 ```
-7b5eeaf378b6aff5feae1efb6c449b8c2c90019af4b17a6e14043b142da270a0  ZeckyLockIt-0.2.0-setup.exe
-f1c0a9e2f44f666b44e9d7b4b6fca23f67c089250b9333d7f52726bb225d4a31  ZeckyLockIt-0.2.0-portable.zip
+8ae480903ef7c4d036631eda76b595623b3d4302f311e17a752f337ffc19744b  ZeckyLockIt-0.6.0-setup.exe
+23ff79165ce919ec671de359b47d2fd3e0e91a90b570505774b783da01667bd8  ZeckyLockIt-0.6.0-portable.zip
 ```
 
 Node programs inside (Lock it checks these before it starts them; rebuild them byte for
@@ -42,7 +45,7 @@ This release's tag binds the source to a BLAKE3 digest (git-bolt): check it with
 
 Needs Windows 10 (1903+) or 11, x64. Go Max needs about 30 GB free.
 
-## What's new in 0.2.0 (the same fixes as Lock it for Mac, 21 Dec)
+## What's new in 0.6.0 (the same fixes as Lock it for Mac, 21 Dec)
 
 - **Tor and the "Really open the lock?" pause are kept inside the lock**, so another
   program on this PC can't change them. Every change of either asks your keys.
