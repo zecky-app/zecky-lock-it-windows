@@ -101,6 +101,9 @@ pub struct WalletSlot {
     problems: Mutex<Vec<SyncProblem>>,
     /// Where the last round read from, for handing payments over.
     pub(crate) reading: Mutex<Option<Server>>,
+    /// Held by the sync for each pass, so the wallet's files are removed
+    /// only between passes (Windows cannot remove a file that is open).
+    round: Mutex<()>,
     /// Go Max notes for its page: older blocks from the server, the wallet
     /// quiet on the node, the server not answering after Go Max.
     notes: Mutex<NodeNotes>,
@@ -165,6 +168,46 @@ pub(crate) fn data_dir(app: &AppHandle) -> CommandResult<PathBuf> {
 /// The wallet on screen (the main one, or another on the key ring).
 pub(crate) fn wallet(app: &AppHandle) -> CommandResult<Wallet> {
     Ok(main_wallet(app)?.for_account(load_settings(app).current.as_deref()))
+}
+
+/// Whether a lock is on this PC.
+fn lock_exists(app: &AppHandle) -> bool {
+    data_dir(app).map(|dir| dir.join(LOCK_FILE).exists()).unwrap_or(false)
+}
+
+/// Removes the wallet's files (every wallet of the key ring lives there),
+/// between two sync passes. Windows cannot remove a file that is open, so
+/// it tries a few times; it says so when it still cannot, instead of
+/// leaving them behind unseen (Acer test, 23 Dec).
+fn remove_wallet_files(app: &AppHandle) -> CommandResult<()> {
+    let dir = data_dir(app)?.join("wallet");
+    let slot = app.state::<WalletSlot>();
+    let _round = slot.round.lock().unwrap_or_else(|e| e.into_inner());
+    let mut last = None;
+    for _ in 0..10 {
+        match fs::remove_dir_all(&dir) {
+            Ok(()) => return Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) => {
+                last = Some(e);
+                std::thread::sleep(Duration::from_millis(300));
+            }
+        }
+    }
+    Err(problem(format!(
+        "the wallet's files could not be removed yet ({}). Close Lock it and open it again: they are removed when it starts.",
+        last.map(|e| e.to_string()).unwrap_or_default()
+    )))
+}
+
+/// Wallet files without a lock are left over from an erase that could not
+/// finish: removed at the start and before a new wallet is made.
+pub(crate) fn clear_leftover_wallet(app: &AppHandle) -> CommandResult<()> {
+    let left = data_dir(app)?.join("wallet").exists() && !lock_exists(app);
+    if left {
+        remove_wallet_files(app)?;
+    }
+    Ok(())
 }
 
 pub(crate) fn main_wallet(app: &AppHandle) -> CommandResult<Wallet> {
@@ -533,8 +576,12 @@ pub fn start_syncing(app: AppHandle) {
             loop {
                 let mut again_soon = false;
                 let mut next_pass = false;
+                let round_slot = app.state::<WalletSlot>();
+                let _round = round_slot.round.lock().unwrap_or_else(|e| e.into_inner());
                 if let Ok(wallet) = wallet(&app) {
-                    if wallet.exists() {
+                    // Only a wallet a lock holds: files left after an erase
+                    // are not opened again (Acer test, 23 Dec).
+                    if wallet.exists() && lock_exists(&app) {
                         let slot = app.state::<WalletSlot>();
                         let was_on_node = slot.reading.lock().ok().and_then(|r| r.clone()).is_some_and(|s| matches!(s, Server::OwnNode { .. }));
                         // This node version's last block (owner's plan, 4 Dec):
@@ -652,6 +699,7 @@ pub fn start_syncing(app: AppHandle) {
                         }
                     }
                 }
+                drop(_round);
                 let wait = if next_pass { NEXT_PASS } else if again_soon { RETRY_EVERY } else { SYNC_EVERY };
                 match receiver.recv_timeout(wait) {
                     Ok(()) | Err(mpsc::RecvTimeoutError::Timeout) => {}
@@ -807,6 +855,8 @@ pub async fn wallet_create(
             // Left over from an attempt that did not finish.
             let _ = fs::remove_dir_all(&dir);
         }
+        // Or from an erase that could not remove them: no lock holds them.
+        clear_leftover_wallet(&app2)?;
         let seed = lockit_wallet::phrase_to_seed(&phrase)?;
         let server = birthday_server(&app2);
         let birthday = match made_in {
@@ -2151,7 +2201,10 @@ pub async fn wallet_erase(app: AppHandle, window: WebviewWindow, slot: State<'_,
     let dir = data_dir(&app)?;
     // The lock goes first: without it the wallet's files are only history.
     fs::remove_file(dir.join(LOCK_FILE)).map_err(|e| problem(format!("the lock could not be removed: {e}")))?;
-    let _ = fs::remove_dir_all(dir.join("wallet"));
+    let app2 = app.clone();
+    tauri::async_runtime::spawn_blocking(move || remove_wallet_files(&app2))
+        .await
+        .map_err(|e| problem(format!("the wallet's files could not be removed: {e}")))??;
     let _ = fs::remove_file(dir.join("settings.json"));
     let _ = fs::remove_file(dir.join("keyring.json"));
     // Which payments had a message: history of these wallets too.

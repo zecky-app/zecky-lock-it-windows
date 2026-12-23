@@ -3393,16 +3393,29 @@ $("erase").addEventListener("click", async () => {
   } catch {
     return;
   }
-  try {
-    const typed = await askKeys("Confirm it's you", "Erasing asks your keys, whatever you chose.", { danger: true, action: "Erase" });
-    await invoke("wallet_erase", { typed: typedOnly(typed) });
+  const button = $("erase");
+  const label = button.textContent;
+  const done = async () => {
     closeSheet();
     overview = null;
     activity = [];
     lockOpen = false;
     await start();
+  };
+  try {
+    const typed = await askKeys("Confirm it's you", "Erasing asks your keys, whatever you chose.", { danger: true, action: "Erase" });
+    // Waits for the sync to finish its current pass (up to a minute).
+    button.disabled = true;
+    button.textContent = "Erasing…";
+    await invoke("wallet_erase", { typed: typedOnly(typed) });
+    await done();
   } catch (problem) {
     if (problem && problem.message !== "cancelled") alert(describe(problem) || "Not confirmed, so nothing was erased.");
+    // The lock is gone, only its files were left: they go at the next start.
+    if (describe(problem).includes("could not be removed yet")) await done();
+  } finally {
+    button.disabled = false;
+    button.textContent = label;
   }
 });
 

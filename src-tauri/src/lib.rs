@@ -182,6 +182,8 @@ pub fn run() {
                     }
                 }
             }
+            // Wallet files an erase could not remove go before the sync starts.
+            let _ = wallet::clear_leftover_wallet(app.handle());
             wallet::start_syncing(app.handle().clone());
             machine::watch(app.handle().clone());
             machine::start_if_on(app.handle().clone());
