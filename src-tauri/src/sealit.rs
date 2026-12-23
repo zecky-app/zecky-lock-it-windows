@@ -55,7 +55,7 @@ pub async fn watch_add(app: AppHandle, slot: State<'_, WalletSlot>, name: String
     lockit_wallet::watch_name(&name)?;
     lockit_wallet::clean_viewing_key(&key)?;
     let main = w::main_wallet(&app)?;
-    let server = w::chosen_server(&app);
+    let server = w::birthday_server(&app);
     let id = tauri::async_runtime::spawn_blocking(move || -> CommandResult<String> {
         let since = match made_in {
             Some(made) => Some(made.birthday(w::runtime().block_on(Wallet::chain_tip(&server))?)),
@@ -97,7 +97,7 @@ pub async fn sealit_pair(app: AppHandle, slot: State<'_, WalletSlot>, seal: Stat
     let export = lockit_wallet::sealit::parse_accounts(&message)?;
     let name = lockit_wallet::sealit::wallet_name(export.accounts[0].name.as_deref(), export.from_cupcake());
     let main = w::main_wallet(&app)?;
-    let server = w::chosen_server(&app);
+    let server = w::birthday_server(&app);
     let id = tauri::async_runtime::spawn_blocking(move || -> CommandResult<String> {
         // The owner's answer to "Is this a new wallet?" (as Lock it Mac).
         let tip = w::runtime().block_on(Wallet::chain_tip(&server))?;

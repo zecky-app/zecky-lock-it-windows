@@ -414,6 +414,16 @@ fn reading_server(app: &AppHandle, _wallet: &Wallet) -> Server {
     app.state::<WalletSlot>().reading.lock().ok().and_then(|r| r.clone()).unwrap_or_else(|| chosen_server(app))
 }
 
+/// Where a new or restored wallet looks up its birthday (the tree state at
+/// that block). Go Max is a pruned node and no longer holds old blocks, so
+/// when it is the chosen server the default public server answers instead,
+/// as it does for the older blocks of a sync (Acer test, 23 Dec: restoring
+/// with Go Max chosen failed with "block not found").
+pub(crate) fn birthday_server(app: &AppHandle) -> Server {
+    let chosen = chosen_server(app);
+    if matches!(chosen, Server::OwnNode { .. }) { Server::default_public() } else { chosen }
+}
+
 /// The public server for the node's short break: the one chosen in
 /// Settings, or the default when Go Max was chosen.
 fn public_for_break(app: &AppHandle) -> Server {
@@ -798,7 +808,7 @@ pub async fn wallet_create(
             let _ = fs::remove_dir_all(&dir);
         }
         let seed = lockit_wallet::phrase_to_seed(&phrase)?;
-        let server = chosen_server(&app2);
+        let server = birthday_server(&app2);
         let birthday = match made_in {
             Some(made) => {
                 let tip = runtime().block_on(Wallet::chain_tip(&server))?;
@@ -2225,7 +2235,7 @@ pub async fn keyring_add(
         return Err(problem("these are the main wallet's words"));
     }
     let main_wallet = main_wallet(&app)?;
-    let server = chosen_server(&app);
+    let server = birthday_server(&app);
     let app2 = app.clone();
     let id = tauri::async_runtime::spawn_blocking(move || -> CommandResult<String> {
         let main_seed = lockit_wallet::phrase_to_seed(&main)?;
