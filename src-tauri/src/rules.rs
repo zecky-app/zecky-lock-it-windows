@@ -440,9 +440,22 @@ pub struct RemovalView {
     due: bool,
 }
 
-/// The lock's rules, for the screens.
+/// The lock's rules, for the screens. Off the window's thread: the network
+/// height comes from the wallet file, which waits while a sync writes, and
+/// a long restore made the window stop responding (Acer test, 23 Dec).
 #[tauri::command]
-pub fn lock_rules(app: AppHandle) -> CommandResult<RulesView> {
+pub async fn lock_rules(app: AppHandle) -> CommandResult<RulesView> {
+    off_window(move || lock_rules_now(app)).await
+}
+
+/// Runs `work` in the background, so the window keeps responding.
+async fn off_window<T: Send + 'static>(work: impl FnOnce() -> CommandResult<T> + Send + 'static) -> CommandResult<T> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|e| problem(format!("the lock's rules could not be read: {e}")))?
+}
+
+fn lock_rules_now(app: AppHandle) -> CommandResult<RulesView> {
     let vault = read_lock(&app)?;
     let policy = vault.as_ref().map(|v| v.policy.clone()).unwrap_or_default();
     let at = now();
@@ -526,8 +539,13 @@ pub async fn time_lock_keep(app: AppHandle, window: WebviewWindow, typed: Typed)
 }
 
 /// "Start the wait": the lock can be opened once the time lock has passed.
+/// Off the window's thread, as `lock_rules`.
 #[tauri::command]
-pub fn time_lock_request(app: AppHandle) -> CommandResult<()> {
+pub async fn time_lock_request(app: AppHandle) -> CommandResult<()> {
+    off_window(move || time_lock_request_now(app)).await
+}
+
+fn time_lock_request_now(app: AppHandle) -> CommandResult<()> {
     let policy = read_lock(&app)?.map(|v| v.policy).unwrap_or_default();
     let tip = network_height(&app);
     let mut state = filled_state(&app, &policy, tip);

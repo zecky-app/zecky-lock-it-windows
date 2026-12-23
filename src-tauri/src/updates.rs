@@ -56,8 +56,15 @@ pub fn is_newer(newest: &str, current: &str) -> bool {
     }
 }
 
+/// Off the window's thread: a slow connection must not freeze the window.
 #[tauri::command]
-pub fn check_for_updates(app: AppHandle) -> CommandResult<UpdateCheck> {
+pub async fn check_for_updates(app: AppHandle) -> CommandResult<UpdateCheck> {
+    tauri::async_runtime::spawn_blocking(move || check_now(app))
+        .await
+        .map_err(|e| crate::problem(format!("the update check stopped: {e}")))?
+}
+
+fn check_now(app: AppHandle) -> CommandResult<UpdateCheck> {
     let current = app.package_info().version.to_string();
     let answer: serde_json::Value = ureq::get(RELEASES)
         .set("User-Agent", "Zecky-Lock-it-Windows")
