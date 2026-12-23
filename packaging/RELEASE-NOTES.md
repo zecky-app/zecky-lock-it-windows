@@ -24,8 +24,8 @@ Not code-signed yet: Windows SmartScreen may ask you to confirm ("More info", th
 SHA-256 (the same as in `SHA256SUMS.txt`):
 
 ```
-ee68b8614c2785de643f14a00209550efc831c0751c2d6964712d647473158e5  ZeckyLockIt-0.2.0-setup.exe
-c30c0b34f91565a3c9333ef9ae685859ed14418c86418b20d4d132710973339d  ZeckyLockIt-0.2.0-portable.zip
+7b5eeaf378b6aff5feae1efb6c449b8c2c90019af4b17a6e14043b142da270a0  ZeckyLockIt-0.2.0-setup.exe
+f1c0a9e2f44f666b44e9d7b4b6fca23f67c089250b9333d7f52726bb225d4a31  ZeckyLockIt-0.2.0-portable.zip
 ```
 
 Node programs inside (Lock it checks these before it starts them; rebuild them byte for
@@ -66,6 +66,8 @@ Needs Windows 10 (1903+) or 11, x64. Go Max needs about 30 GB free.
 - **Restoring or adding a wallet with Go Max chosen works.** The birthday is looked up on
   the public server: Go Max, a pruned node, no longer holds old blocks (it failed with
   "block not found").
+- **Erase everything removes the wallet's files for real.** Before, the sync could keep them
+  open, so a new wallet found "a wallet already exists here". Go Max's node data stays.
 - **The window keeps responding during a long sync**, such as after restoring an old wallet:
   the lock's rules and Check for updates no longer wait on the window's own thread.
 - **"Stay on my node" says it plainly:** blocks older than the node keeps still come from
