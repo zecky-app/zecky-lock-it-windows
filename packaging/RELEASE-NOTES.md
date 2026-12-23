@@ -28,7 +28,7 @@ SHA-256 (the same as in `SHA256SUMS.txt`):
 
 ```
 cf4fe090e332ef7866c59dc6c2b742cd66204c8b6ecdf78f05ed0257674d276b  ZeckyLockIt-0.6.0-setup.exe
-5c134db28d16a02eaf16de95ebd32128cf6879582f21a1640fc04c45394c4191  ZeckyLockIt-0.6.0-portable.zip
+a35a9b426cde563dd18984222751af0e3c79cf46a2201ffe8dbbd12e86cd48e6  ZeckyLockIt-0.6.0-portable.zip
 ```
 
 Node programs inside (Lock it checks these before it starts them; rebuild them byte for
@@ -41,7 +41,7 @@ b38dc18e0ed4b5a815a605a146e392b7dbffe07a196c2047d4e8bb0e9fcdc345  node/zakurad.e
 ```
 
 This release's tag binds the source to a BLAKE3 digest (git-bolt): check it with
-`git bolt tag --verify '<tag>'` in a clone.
+`git bolt verify tag '<tag>'` in a clone (git-bolt 6).
 
 Needs Windows 10 (1903+) or 11, x64. Go Max needs about 30 GB free.
 

@@ -23,7 +23,7 @@ Both match? Then the file is exactly what was released.
    release page) binds the source to a BLAKE3 digest with git-bolt. In a
    clone of github.com/zecky-app/zecky-lock-it-windows:
 
-     git bolt tag --verify '<the tag>'
+     git bolt verify tag '<the tag>'
 
    The node programs inside (node\zakurad.exe, zainod.exe, arti.exe) can be
    rebuilt byte for byte with scripts/repro-node-windows.sh; their SHA-256
