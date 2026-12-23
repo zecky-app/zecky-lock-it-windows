@@ -3852,7 +3852,7 @@ const CHAPTERS = [
     "Until the node is up to date, Lock it keeps using your server, also after a restart or a long sleep while the node catches up. When a wallet still has older blocks to check, Lock it reads those from your server.",
     "Each version of the node follows the chain up to a fixed block, set by its makers, a few weeks after it comes out. A Lock it update brings the next version before then. The Go Max page says up to which block.",
     "Go Max is private. The node connects to other Zcash nodes on the internet, like every node, and passes new blocks and transactions on to them; they see this PC's internet address, never your wallet, addresses or balance. It accepts no connections from outside, so this PC is never announced as a Zcash node. To help the network more, Zecky Rock it runs a full node on an Umbrel at home, always on.",
-    "It runs while Lock it is open. While it catches up, Lock it keeps the PC from sleeping (the screen may still turn off). With “Only sync while plugged in” on a laptop, catching up waits for the charger, while a node that is up to date keeps running on battery. When the node pauses, stops or falls behind, Lock it reads from your server meanwhile and the status line says so; with “Stay on my node” on, the wallet waits for the node instead, so no server sees your sync. Its files live in %LOCALAPPDATA%\\app.zecky.lockit\\go-max, or on the drive you choose in “Check this computer and drive”: Lock it recommends an SSD with room to spare.",
+    "It runs while Lock it is open. While it catches up, Lock it keeps the PC from sleeping (the screen may still turn off). With “Only sync while plugged in” on a laptop, catching up waits for the charger, while a node that is up to date keeps running on battery. When the node pauses, stops or falls behind, Lock it reads from your server meanwhile and the status line says so; with “Stay on my node” on, the wallet waits for the node instead. Only blocks older than the node keeps (after a restore, say) still come from your server: a pruned node no longer has them. Its files live in %LOCALAPPDATA%\\app.zecky.lockit\\go-max, or on the drive you choose in “Check this computer and drive”: Lock it recommends an SSD with room to spare.",
     "Before the first start, Lock it checks this PC's free space, memory, drive, power and whether the connection is metered. The check is read from Windows on this PC; nothing is sent.",
     "Go Max's wallet service logs only warnings, so its log holds no addresses. To find a fault, start Lock it once with --go-max-detailed-logs: that launch logs more, the next one does not. Nothing is remembered.",
   ]],
@@ -4447,7 +4447,7 @@ async function refreshPowerOption() {
   $("gm-plugged").checked = !!prefs.plugged_in_only;
   $("gm-stay").checked = !!prefs.stays_on_node;
   $("gm-stay-note").textContent = prefs.stays_on_node
-    ? "When the node pauses, stops or falls behind, the wallet waits for it. No server sees your sync; nothing new shows until the node is back."
+    ? "When the node pauses, stops or falls behind, the wallet waits for it; nothing new shows until the node is back. Only blocks older than the node keeps still come from your server, as after a restore."
     : "When the node pauses, stops or falls behind, the wallet reads from your server meanwhile, and the status line says so.";
 }
 
