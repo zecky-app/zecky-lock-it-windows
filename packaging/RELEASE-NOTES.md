@@ -24,8 +24,8 @@ Not code-signed yet: Windows SmartScreen may ask you to confirm ("More info", th
 SHA-256 (the same as in `SHA256SUMS.txt`):
 
 ```
-d45e7e5d68e61a63ca6dacd71012a5ca1f6beec28a13b8050f3c1c469143c4c0  ZeckyLockIt-0.2.0-setup.exe
-8f9b4ed2df7a82c759a4a053e772e798bed4685a4cf98828580fb99aa690311d  ZeckyLockIt-0.2.0-portable.zip
+ee68b8614c2785de643f14a00209550efc831c0751c2d6964712d647473158e5  ZeckyLockIt-0.2.0-setup.exe
+c30c0b34f91565a3c9333ef9ae685859ed14418c86418b20d4d132710973339d  ZeckyLockIt-0.2.0-portable.zip
 ```
 
 Node programs inside (Lock it checks these before it starts them; rebuild them byte for
@@ -63,6 +63,13 @@ Needs Windows 10 (1903+) or 11, x64. Go Max needs about 30 GB free.
   address, never your words or your shielded Zcash.
 - **Acknowledgements are complete:** THIRD-PARTY-NOTICES.txt lists all 931 Rust crates in
   the four programs, with their license texts.
+- **Restoring or adding a wallet with Go Max chosen works.** The birthday is looked up on
+  the public server: Go Max, a pruned node, no longer holds old blocks (it failed with
+  "block not found").
+- **The window keeps responding during a long sync**, such as after restoring an old wallet:
+  the lock's rules and Check for updates no longer wait on the window's own thread.
+- **"Stay on my node" says it plainly:** blocks older than the node keeps still come from
+  your server, as after a restore.
 - **Check for updates** understands the new release tags.
 - No more beta warnings: only the disclaimer.
 - Go Max is unchanged: Zakura 1.10.2 (stop block 3,728,739; Zakura projects 29 Dec 2026),
