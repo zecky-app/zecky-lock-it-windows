@@ -11,7 +11,7 @@ text of its license from scripts/licenses/. Identical texts are printed once.
 
     python3 scripts/notices.py --zakura DIR --zaino DIR --arti DIR
 
-DIR is the source each node program was built from (Zakura 1.10.2, Zaino
+DIR is the source each node program was built from (Zakura 1.11.0, Zaino
 0.12.0 with zaino-patches/, the arti 2.9.0 crate). Needs cargo; with
 --locked, cargo only fetches the crates the Cargo.lock files name. Do not edit the output by hand: change
 packaging/notices-head.txt or this script, and run it again."""
@@ -101,7 +101,7 @@ def other_texts(args):
     if not (zakura and zaino):
         sys.exit("a node program's own license file is missing")
     return (
-        [(f"Zakura 1.10.2 (zakurad.exe): {name}", os.path.join(args.zakura, name)) for name in zakura]
+        [(f"Zakura 1.11.0 (zakurad.exe): {name}", os.path.join(args.zakura, name)) for name in zakura]
         + [(f"Zaino 0.12.0 (zainod.exe): {name}", os.path.join(args.zaino, name)) for name in zaino]
         + [
             ("Apache License 2.0 (ZXing-C++, and every component above under Apache-2.0)", os.path.join(HERE, "licenses", "Apache-2.0.txt")),

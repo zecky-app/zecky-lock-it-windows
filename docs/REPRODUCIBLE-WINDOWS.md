@@ -6,11 +6,11 @@ bytes. Lock it checks each file's SHA-256 before it starts it.
 
 | Program | Source | SHA-256 (stripped, as shipped) |
 |---|---|---|
-| `zakurad.exe` | Zakura v1.10.2 (`7df154ade45dbe0f0f173d3c4ad4b96c97933aad`), `--features sprout` | `cf073b3c20e89bd6b3128f4161eef186e8a747311a76f72c1c682e11e60a3be3` |
+| `zakurad.exe` | Zakura v1.11.0 (`5f14163830e7ba206fc3bbf087907541a69991f9`), `--features sprout` | `b38dc18e0ed4b5a815a605a146e392b7dbffe07a196c2047d4e8bb0e9fcdc345` |
 | `zainod.exe` | Zaino 0.12.0 (tag `zainod-0.12.0`, `daf93adb955dee6ad62e40df4d5da5a32a72d161`) + `zaino-patches/0001`–`0004` | `699506cd53535288c9d5cd05c4e4beffd687907a3604fd53db59dc7411450640` |
 | `arti.exe` | crates.io `arti@2.9.0` (crate sha256 `b82ab0706dc491be86057cea8831ac6ad373654cee6647399a4fa0c58d96fd5a`), `--locked`, features `onion-service-cli-extra,onion-service-service,static-sqlite` | `5803bb9ca6d4ced0de4e423c5c577fa26cac8932a1aac20de4ee1c7ad7931c26` |
 
-## What was tested (12 Dec 2026; zainod 0.12.0 on 17 Dec 2026; zakurad 1.10.2 and arti 2.9.0 on 19-20 Dec 2026)
+## What was tested (12 Dec 2026; zainod 0.12.0 on 17 Dec 2026; arti 2.9.0 on 19-20 Dec 2026; zakurad 1.11.0 on 23 Dec 2026)
 
 Each program was built twice on the same machine, in two folders whose paths
 differ in length (`…/ra/a` and `…/repro-second-folder-with-a-longer-path/b`).

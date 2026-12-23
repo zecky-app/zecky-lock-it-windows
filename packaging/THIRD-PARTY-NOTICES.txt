@@ -13,7 +13,7 @@ Zecky Lock it for Windows includes, unchanged or built from source:
 - librustzcash crates (zcash_client_backend 0.26, zcash_client_sqlite 0.24,
   pczt, orchard, sapling-crypto, ...): MIT or Apache-2.0, Electric Coin Company
   and contributors. From crates.io, pinned in Cargo.lock; listed in part 2.
-- Zakura 1.10.2 (node\zakurad.exe; Zcash node, a fork of Zebra): MIT or
+- Zakura 1.11.0 (node\zakurad.exe; Zcash node, a fork of Zebra): MIT or
   Apache-2.0, the Zakura and Zebra authors. Built from source; its license in
   part 4, the crates it is built from in part 2.
 - Zaino 0.12.0 (node\zainod.exe; indexer): Apache-2.0, Zingo Labs and Umbriel
@@ -895,33 +895,33 @@ x25519-dalek 3.0.0  BSD-3-Clause  [zainod, arti]
 xorf 0.13.0  MIT  [zainod]
 xxhash-rust 0.8.19  BSL-1.0  [arti]
 yoke 0.8.4  Unicode-3.0  [Lock it, zainod, arti]
-zakura-address 7.0.0  MIT OR Apache-2.0  [zakurad]
-zakura-assets 0.3684187.0  MIT OR Apache-2.0  [zakurad]
-zakura-bellman 7.0.0  MIT OR Apache-2.0  [zakurad]
+zakura-address 8.0.0-alpha.3  MIT OR Apache-2.0  [zakurad]
+zakura-assets 0.3701387.0  MIT OR Apache-2.0  [zakurad]
+zakura-bellman 8.0.0-alpha.3  MIT OR Apache-2.0  [zakurad]
 zakura-bento 0.1.0  MIT OR Apache-2.0  [zakurad]
 zakura-bento-core 0.1.0  MIT OR Apache-2.0  [zakurad]
-zakura-bls12-381 7.0.0  MIT OR Apache-2.0  [zakurad]
-zakura-equihash 7.0.0  MIT OR Apache-2.0  [zakurad]
-zakura-halo2-gadgets 7.0.0  MIT OR Apache-2.0  [zakurad]
-zakura-halo2-poseidon 7.0.0  MIT OR Apache-2.0  [zakurad]
-zakura-halo2-proofs 7.0.0  MIT OR Apache-2.0  [zakurad]
-zakura-jubjub 7.0.0  MIT OR Apache-2.0  [zakurad]
+zakura-bls12-381 8.0.0-alpha.3  MIT OR Apache-2.0  [zakurad]
+zakura-equihash 8.0.0-alpha.3  MIT OR Apache-2.0  [zakurad]
+zakura-halo2-gadgets 8.0.0-alpha.3  MIT OR Apache-2.0  [zakurad]
+zakura-halo2-poseidon 8.0.0-alpha.3  MIT OR Apache-2.0  [zakurad]
+zakura-halo2-proofs 8.0.0-alpha.3  MIT OR Apache-2.0  [zakurad]
+zakura-jubjub 8.0.0-alpha.3  MIT OR Apache-2.0  [zakurad]
 zakura-librocksdb-sys 0.17.7+10.4.2  MIT/Apache-2.0/BSD-3-Clause  [zakurad]
-zakura-note-encryption 7.0.0  MIT OR Apache-2.0  [zakurad]
-zakura-orchard 7.0.0  MIT OR Apache-2.0  [zakurad]
-zakura-orchard-legacy 7.0.0  MIT OR Apache-2.0  [zakurad]
-zakura-pairing 7.0.0  MIT OR Apache-2.0  [zakurad]
-zakura-pasta-curves 7.0.0  MIT OR Apache-2.0  [zakurad]
-zakura-primitives 7.0.0  MIT OR Apache-2.0  [zakurad]
-zakura-protocol 7.0.0  MIT OR Apache-2.0  [zakurad]
-zakura-reddsa 7.0.0  MIT OR Apache-2.0  [zakurad]
-zakura-redjubjub 7.0.0  MIT OR Apache-2.0  [zakurad]
+zakura-note-encryption 8.0.0-alpha.3  MIT OR Apache-2.0  [zakurad]
+zakura-orchard 8.0.0-alpha.3  MIT OR Apache-2.0  [zakurad]
+zakura-orchard-legacy 8.0.0-alpha.3  MIT OR Apache-2.0  [zakurad]
+zakura-pairing 8.0.0-alpha.3  MIT OR Apache-2.0  [zakurad]
+zakura-pasta-curves 8.0.0-alpha.3  MIT OR Apache-2.0  [zakurad]
+zakura-primitives 8.0.0-alpha.3  MIT OR Apache-2.0  [zakurad]
+zakura-protocol 8.0.0-alpha.3  MIT OR Apache-2.0  [zakurad]
+zakura-reddsa 8.0.0-alpha.3  MIT OR Apache-2.0  [zakurad]
+zakura-redjubjub 8.0.0-alpha.3  MIT OR Apache-2.0  [zakurad]
 zakura-rocksdb 0.24.4  Apache-2.0  [zakurad]
-zakura-sapling-crypto 7.0.0  MIT OR Apache-2.0  [zakurad]
+zakura-sapling-crypto 8.0.0-alpha.3  MIT OR Apache-2.0  [zakurad]
 zakura-sensei 0.2.0-rc.1  MIT OR Apache-2.0  [zakurad]
 zakura-sensei-shared 0.3.0-rc.1  MIT OR Apache-2.0  [zakurad]
-zakura-sinsemilla 7.0.0  MIT OR Apache-2.0  [zakurad]
-zakura-transparent 7.0.0  MIT OR Apache-2.0  [zakurad]
+zakura-sinsemilla 8.0.0-alpha.3  MIT OR Apache-2.0  [zakurad]
+zakura-transparent 8.0.0-alpha.3  MIT OR Apache-2.0  [zakurad]
 zakura-udon 0.4.0-rc.1  MIT OR Apache-2.0  [zakurad]
 zakura-zcash-script 0.0.4  Apache-2.0  [zakurad]
 zcash_address 0.15.0  MIT OR Apache-2.0  [zainod]
@@ -1227,54 +1227,57 @@ wait-timeout 0.2.1 (LICENSE-APACHE); web-time-compat 0.3.1 (Apache-2.0
 (standard text; the crate publishes no license file)); web_atoms 0.2.6
 (LICENSE-APACHE); winapi-x86_64-pc-windows-gnu 0.4.0 (Apache-2.0 (standard
 text; the crate publishes no license file)); window-vibrancy 0.8.1
-(LICENSE-APACHE); wry 0.57.2 (LICENSE-APACHE); zakura-address 7.0.0
-(LICENSE-APACHE); zakura-assets 0.3684187.0 (Apache-2.0 (standard text; the
-crate publishes no license file)); zakura-bellman 7.0.0 (LICENSE-APACHE);
-zakura-bento 0.1.0 (Apache-2.0 (standard text; the crate publishes no license
-file)); zakura-bento-core 0.1.0 (Apache-2.0 (standard text; the crate
-publishes no license file)); zakura-bls12-381 7.0.0 (LICENSE-APACHE);
-zakura-equihash 7.0.0 (LICENSE-APACHE); zakura-halo2-gadgets 7.0.0
-(LICENSE-APACHE); zakura-halo2-poseidon 7.0.0 (LICENSE-APACHE);
-zakura-halo2-proofs 7.0.0 (LICENSE-APACHE); zakura-jubjub 7.0.0
-(LICENSE-APACHE); zakura-librocksdb-sys 0.17.7+10.4.2 (Apache-2.0 (standard
-text; the crate publishes no license file)); zakura-note-encryption 7.0.0
-(LICENSE-APACHE); zakura-orchard 7.0.0 (LICENSE-APACHE); zakura-orchard-legacy
-7.0.0 (Apache-2.0 (standard text; the crate publishes no license file));
-zakura-pairing 7.0.0 (LICENSE-APACHE); zakura-pasta-curves 7.0.0
-(LICENSE-APACHE); zakura-primitives 7.0.0 (LICENSE-APACHE); zakura-protocol
-7.0.0 (LICENSE-APACHE); zakura-reddsa 7.0.0 (LICENSE-APACHE); zakura-redjubjub
-7.0.0 (LICENSE-APACHE); zakura-rocksdb 0.24.4 (LICENSE); zakura-sapling-crypto
-7.0.0 (LICENSE-APACHE); zakura-sensei 0.2.0-rc.1 (Apache-2.0 (standard text;
-the crate publishes no license file)); zakura-sensei-shared 0.3.0-rc.1
+(LICENSE-APACHE); wry 0.57.2 (LICENSE-APACHE); zakura-address 8.0.0-alpha.3
+(LICENSE-APACHE); zakura-assets 0.3701387.0 (Apache-2.0 (standard text; the
+crate publishes no license file)); zakura-bellman 8.0.0-alpha.3
+(LICENSE-APACHE); zakura-bento 0.1.0 (Apache-2.0 (standard text; the crate
+publishes no license file)); zakura-bento-core 0.1.0 (Apache-2.0 (standard
+text; the crate publishes no license file)); zakura-bls12-381 8.0.0-alpha.3
+(LICENSE-APACHE); zakura-equihash 8.0.0-alpha.3 (LICENSE-APACHE);
+zakura-halo2-gadgets 8.0.0-alpha.3 (LICENSE-APACHE); zakura-halo2-poseidon
+8.0.0-alpha.3 (LICENSE-APACHE); zakura-halo2-proofs 8.0.0-alpha.3
+(LICENSE-APACHE); zakura-jubjub 8.0.0-alpha.3 (LICENSE-APACHE);
+zakura-librocksdb-sys 0.17.7+10.4.2 (Apache-2.0 (standard text; the crate
+publishes no license file)); zakura-note-encryption 8.0.0-alpha.3
+(LICENSE-APACHE); zakura-orchard 8.0.0-alpha.3 (LICENSE-APACHE);
+zakura-orchard-legacy 8.0.0-alpha.3 (Apache-2.0 (standard text; the crate
+publishes no license file)); zakura-pairing 8.0.0-alpha.3 (LICENSE-APACHE);
+zakura-pasta-curves 8.0.0-alpha.3 (LICENSE-APACHE); zakura-primitives
+8.0.0-alpha.3 (LICENSE-APACHE); zakura-protocol 8.0.0-alpha.3
+(LICENSE-APACHE); zakura-reddsa 8.0.0-alpha.3 (LICENSE-APACHE);
+zakura-redjubjub 8.0.0-alpha.3 (LICENSE-APACHE); zakura-rocksdb 0.24.4
+(LICENSE); zakura-sapling-crypto 8.0.0-alpha.3 (LICENSE-APACHE); zakura-sensei
+0.2.0-rc.1 (Apache-2.0 (standard text; the crate publishes no license file));
+zakura-sensei-shared 0.3.0-rc.1 (Apache-2.0 (standard text; the crate
+publishes no license file)); zakura-sinsemilla 8.0.0-alpha.3 (LICENSE-APACHE);
+zakura-transparent 8.0.0-alpha.3 (LICENSE-APACHE); zakura-udon 0.4.0-rc.1
 (Apache-2.0 (standard text; the crate publishes no license file));
-zakura-sinsemilla 7.0.0 (LICENSE-APACHE); zakura-transparent 7.0.0
-(LICENSE-APACHE); zakura-udon 0.4.0-rc.1 (Apache-2.0 (standard text; the crate
-publishes no license file)); zakura-zcash-script 0.0.4 (LICENSE-APACHE);
-zcash_address 0.15.0 (LICENSE-APACHE); zcash_address 0.15.1 (LICENSE-APACHE);
-zcash_client_backend 0.26.0 (LICENSE-APACHE); zcash_client_sqlite 0.24.0
-(Apache-2.0 (standard text; the crate publishes no license file));
-zcash_encoding 0.5.1 (LICENSE-APACHE); zcash_encoding 0.6.0 (LICENSE-APACHE);
-zcash_history 0.6.0 (LICENSE-APACHE); zcash_keys 0.18.0 (LICENSE-APACHE);
-zcash_keys 0.18.1 (LICENSE-APACHE); zcash_note_encryption 0.5.1
-(LICENSE-APACHE); zcash_pool_migration 0.3.0 (Apache-2.0 (standard text; the
-crate publishes no license file)); zcash_primitives 0.32.0 (LICENSE-APACHE);
-zcash_primitives 0.32.1 (LICENSE-APACHE); zcash_proofs 0.32.0
-(LICENSE-APACHE); zcash_protocol 0.12.0 (LICENSE-APACHE); zcash_protocol
-0.12.1 (LICENSE-APACHE); zcash_script 0.7.0 (Apache-2.0 (standard text; the
-crate publishes no license file)); zcash_script 0.7.1 (Apache-2.0 (standard
-text; the crate publishes no license file)); zcash_spec 0.2.1
-(LICENSE-APACHE); zcash_transparent 0.13.0 (LICENSE-APACHE); zcash_transparent
-0.13.1 (LICENSE-APACHE); zebra-chain 20.0.0 (Apache-2.0 (standard text; the
-crate publishes no license file)); zebra-consensus 24.0.0 (Apache-2.0
-(standard text; the crate publishes no license file)); zebra-node-services
-19.0.0 (Apache-2.0 (standard text; the crate publishes no license file));
-zebra-rpc 25.0.0 (Apache-2.0 (standard text; the crate publishes no license
-file)); zebra-script 20.0.0 (Apache-2.0 (standard text; the crate publishes no
-license file)); zebra-state 22.0.0 (Apache-2.0 (standard text; the crate
-publishes no license file)); zebra-test 6.2.0 (Apache-2.0 (standard text; the
-crate publishes no license file)); zeroize 1.9.0 (LICENSE-APACHE); zeroize
-1.9.1 (LICENSE-APACHE); zeroize 1.9.2 (LICENSE-APACHE); zip32 0.2.1
-(LICENSE-APACHE); zip32 0.3.0 (LICENSE-APACHE); zip321 0.11.0 (LICENSE-APACHE)
+zakura-zcash-script 0.0.4 (LICENSE-APACHE); zcash_address 0.15.0
+(LICENSE-APACHE); zcash_address 0.15.1 (LICENSE-APACHE); zcash_client_backend
+0.26.0 (LICENSE-APACHE); zcash_client_sqlite 0.24.0 (Apache-2.0 (standard
+text; the crate publishes no license file)); zcash_encoding 0.5.1
+(LICENSE-APACHE); zcash_encoding 0.6.0 (LICENSE-APACHE); zcash_history 0.6.0
+(LICENSE-APACHE); zcash_keys 0.18.0 (LICENSE-APACHE); zcash_keys 0.18.1
+(LICENSE-APACHE); zcash_note_encryption 0.5.1 (LICENSE-APACHE);
+zcash_pool_migration 0.3.0 (Apache-2.0 (standard text; the crate publishes no
+license file)); zcash_primitives 0.32.0 (LICENSE-APACHE); zcash_primitives
+0.32.1 (LICENSE-APACHE); zcash_proofs 0.32.0 (LICENSE-APACHE); zcash_protocol
+0.12.0 (LICENSE-APACHE); zcash_protocol 0.12.1 (LICENSE-APACHE); zcash_script
+0.7.0 (Apache-2.0 (standard text; the crate publishes no license file));
+zcash_script 0.7.1 (Apache-2.0 (standard text; the crate publishes no license
+file)); zcash_spec 0.2.1 (LICENSE-APACHE); zcash_transparent 0.13.0
+(LICENSE-APACHE); zcash_transparent 0.13.1 (LICENSE-APACHE); zebra-chain
+20.0.0 (Apache-2.0 (standard text; the crate publishes no license file));
+zebra-consensus 24.0.0 (Apache-2.0 (standard text; the crate publishes no
+license file)); zebra-node-services 19.0.0 (Apache-2.0 (standard text; the
+crate publishes no license file)); zebra-rpc 25.0.0 (Apache-2.0 (standard
+text; the crate publishes no license file)); zebra-script 20.0.0 (Apache-2.0
+(standard text; the crate publishes no license file)); zebra-state 22.0.0
+(Apache-2.0 (standard text; the crate publishes no license file)); zebra-test
+6.2.0 (Apache-2.0 (standard text; the crate publishes no license file));
+zeroize 1.9.0 (LICENSE-APACHE); zeroize 1.9.1 (LICENSE-APACHE); zeroize 1.9.2
+(LICENSE-APACHE); zip32 0.2.1 (LICENSE-APACHE); zip32 0.3.0 (LICENSE-APACHE);
+zip321 0.11.0 (LICENSE-APACHE)
 ------------------------------------------------------------------------------
 
 Apache License
@@ -10013,8 +10016,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-For: f4jumble 0.1.2 (LICENSE-MIT); zakura-address 7.0.0 (LICENSE-MIT);
-zakura-note-encryption 7.0.0 (LICENSE-MIT); zcash_address 0.15.0
+For: f4jumble 0.1.2 (LICENSE-MIT); zakura-address 8.0.0-alpha.3 (LICENSE-MIT);
+zakura-note-encryption 8.0.0-alpha.3 (LICENSE-MIT); zcash_address 0.15.0
 (LICENSE-MIT); zcash_address 0.15.1 (LICENSE-MIT); zcash_encoding 0.5.1
 (LICENSE-MIT); zcash_encoding 0.6.0 (LICENSE-MIT); zcash_note_encryption 0.5.1
 (LICENSE-MIT)
@@ -24521,7 +24524,7 @@ ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-For: zakura-assets 0.3684187.0 (MIT (standard text; the crate publishes no
+For: zakura-assets 0.3701387.0 (MIT (standard text; the crate publishes no
 license file))
 ------------------------------------------------------------------------------
 
@@ -24548,14 +24551,16 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-For: zakura-bellman 7.0.0 (LICENSE-MIT); zakura-bls12-381 7.0.0 (LICENSE-MIT);
-zakura-halo2-gadgets 7.0.0 (LICENSE-MIT); zakura-halo2-poseidon 7.0.0
-(LICENSE-MIT); zakura-halo2-proofs 7.0.0 (LICENSE-MIT); zakura-jubjub 7.0.0
-(LICENSE-MIT); zakura-orchard 7.0.0 (LICENSE-MIT); zakura-pairing 7.0.0
-(LICENSE-MIT); zakura-pasta-curves 7.0.0 (LICENSE-MIT); zakura-primitives
-7.0.0 (LICENSE-MIT); zakura-reddsa 7.0.0 (LICENSE-MIT); zakura-redjubjub 7.0.0
-(LICENSE-MIT); zakura-sapling-crypto 7.0.0 (LICENSE-MIT); zakura-sinsemilla
-7.0.0 (LICENSE-MIT)
+For: zakura-bellman 8.0.0-alpha.3 (LICENSE-MIT); zakura-bls12-381
+8.0.0-alpha.3 (LICENSE-MIT); zakura-halo2-gadgets 8.0.0-alpha.3 (LICENSE-MIT);
+zakura-halo2-poseidon 8.0.0-alpha.3 (LICENSE-MIT); zakura-halo2-proofs
+8.0.0-alpha.3 (LICENSE-MIT); zakura-jubjub 8.0.0-alpha.3 (LICENSE-MIT);
+zakura-orchard 8.0.0-alpha.3 (LICENSE-MIT); zakura-pairing 8.0.0-alpha.3
+(LICENSE-MIT); zakura-pasta-curves 8.0.0-alpha.3 (LICENSE-MIT);
+zakura-primitives 8.0.0-alpha.3 (LICENSE-MIT); zakura-reddsa 8.0.0-alpha.3
+(LICENSE-MIT); zakura-redjubjub 8.0.0-alpha.3 (LICENSE-MIT);
+zakura-sapling-crypto 8.0.0-alpha.3 (LICENSE-MIT); zakura-sinsemilla
+8.0.0-alpha.3 (LICENSE-MIT)
 ------------------------------------------------------------------------------
 
 The MIT License (MIT)
@@ -24612,7 +24617,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-For: zakura-equihash 7.0.0 (LICENSE-MIT)
+For: zakura-equihash 8.0.0-alpha.3 (LICENSE-MIT)
 ------------------------------------------------------------------------------
 
 The MIT License (MIT)
@@ -24638,8 +24643,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-For: zakura-orchard-legacy 7.0.0 (MIT (standard text; the crate publishes no
-license file))
+For: zakura-orchard-legacy 8.0.0-alpha.3 (MIT (standard text; the crate
+publishes no license file))
 ------------------------------------------------------------------------------
 
 MIT License
@@ -24665,8 +24670,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-For: zakura-protocol 7.0.0 (LICENSE-MIT); zcash_protocol 0.12.0 (LICENSE-MIT);
-zcash_protocol 0.12.1 (LICENSE-MIT)
+For: zakura-protocol 8.0.0-alpha.3 (LICENSE-MIT); zcash_protocol 0.12.0
+(LICENSE-MIT); zcash_protocol 0.12.1 (LICENSE-MIT)
 ------------------------------------------------------------------------------
 
 The MIT License (MIT)
@@ -24692,7 +24697,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-For: zakura-transparent 7.0.0 (LICENSE-MIT); zcash_transparent 0.13.0
+For: zakura-transparent 8.0.0-alpha.3 (LICENSE-MIT); zcash_transparent 0.13.0
 (LICENSE-MIT); zcash_transparent 0.13.1 (LICENSE-MIT); zip321 0.11.0
 (LICENSE-MIT)
 ------------------------------------------------------------------------------
@@ -25226,7 +25231,7 @@ PART 4. OTHER LICENSE TEXTS
 ==============================================================================
 
 ------------------------------------------------------------------------------
-Zakura 1.10.2 (zakurad.exe): LICENSE-APACHE
+Zakura 1.11.0 (zakurad.exe): LICENSE-APACHE
 ------------------------------------------------------------------------------
 
 Copyright (c) 2026 Zakura Contributors
@@ -25435,7 +25440,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ------------------------------------------------------------------------------
-Zakura 1.10.2 (zakurad.exe): LICENSE-MIT
+Zakura 1.11.0 (zakurad.exe): LICENSE-MIT
 ------------------------------------------------------------------------------
 
 Copyright (c) 2026 Zakura Contributors

@@ -27,15 +27,15 @@ Not code-signed yet: Windows SmartScreen may ask you to confirm ("More info", th
 SHA-256 (the same as in `SHA256SUMS.txt`):
 
 ```
-8ae480903ef7c4d036631eda76b595623b3d4302f311e17a752f337ffc19744b  ZeckyLockIt-0.6.0-setup.exe
-23ff79165ce919ec671de359b47d2fd3e0e91a90b570505774b783da01667bd8  ZeckyLockIt-0.6.0-portable.zip
+cf4fe090e332ef7866c59dc6c2b742cd66204c8b6ecdf78f05ed0257674d276b  ZeckyLockIt-0.6.0-setup.exe
+5c134db28d16a02eaf16de95ebd32128cf6879582f21a1640fc04c45394c4191  ZeckyLockIt-0.6.0-portable.zip
 ```
 
 Node programs inside (Lock it checks these before it starts them; rebuild them byte for
 byte with `scripts/repro-node-windows.sh`):
 
 ```
-cf073b3c20e89bd6b3128f4161eef186e8a747311a76f72c1c682e11e60a3be3  node/zakurad.exe  (Zakura 1.10.2)
+b38dc18e0ed4b5a815a605a146e392b7dbffe07a196c2047d4e8bb0e9fcdc345  node/zakurad.exe  (Zakura 1.11.0)
 699506cd53535288c9d5cd05c4e4beffd687907a3604fd53db59dc7411450640  node/zainod.exe   (Zaino 0.12.0 + zaino-patches)
 5803bb9ca6d4ced0de4e423c5c577fa26cac8932a1aac20de4ee1c7ad7931c26  node/arti.exe     (Arti 2.9.0)
 ```
@@ -77,10 +77,12 @@ Needs Windows 10 (1903+) or 11, x64. Go Max needs about 30 GB free.
   your server, as after a restore.
 - **Check for updates** understands the new release tags.
 - No more beta warnings: only the disclaimer.
-- Go Max is unchanged: Zakura 1.10.2 (stop block 3,728,739; Zakura projects 29 Dec 2026),
-  Zaino 0.12.0 with zaino-patches 0001-0004, Arti 2.9.0. Go Max needs a Zakura with a
-  later stop block before then: it comes in an update as soon as one is out. Until then,
-  Lock it asks before it reads from a public server.
+- **Go Max moves to Zakura 1.11.0** (stable, 23 Dec), which follows the chain to block
+  3,752,904, about 4 Jan 2027 (1.10.2 stopped at 3,728,739, about 29 Dec). Zaino 0.12.0
+  with zaino-patches 0001-0004 and Arti 2.9.0 stay. 1.11.0 changes verbose transaction
+  replies only for NU9 transactions, which mainnet does not have; Zaino reads them as
+  before. Before block 3,752,904 Go Max needs the next Zakura: it comes in an update as
+  soon as one is out.
 
 ## What's new in beta 17 (the same fixes as Lock it for Mac build 25)
 

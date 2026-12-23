@@ -3,7 +3,7 @@ Zecky Lock it for Windows includes, unchanged or built from source:
 - librustzcash crates (zcash_client_backend 0.26, zcash_client_sqlite 0.24,
   pczt, orchard, sapling-crypto, ...): MIT or Apache-2.0, Electric Coin Company
   and contributors. From crates.io, pinned in Cargo.lock; listed in part 2.
-- Zakura 1.10.2 (node\zakurad.exe; Zcash node, a fork of Zebra): MIT or
+- Zakura 1.11.0 (node\zakurad.exe; Zcash node, a fork of Zebra): MIT or
   Apache-2.0, the Zakura and Zebra authors. Built from source; its license in
   part 4, the crates it is built from in part 2.
 - Zaino 0.12.0 (node\zainod.exe; indexer): Apache-2.0, Zingo Labs and Umbriel
