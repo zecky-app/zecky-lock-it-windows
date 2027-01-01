@@ -184,6 +184,34 @@ pub mod support {
         let node = if progress >= 0.999 { node_blocks.max(estimate) } else { node_blocks };
         node.max(wallet_network)
     }
+
+    /// Whether the network height is only the node's own blocks while it
+    /// catches up, with no server that told Lock it more (as Lock it Mac,
+    /// NEW-04; seen there 30 Dec 2026: 45 hours behind with Stay on my node,
+    /// the stop showed "before Jan 7" instead of Jan 5).
+    pub fn node_lags(node_blocks: u32, progress: f64, wallet_network: u32) -> bool {
+        progress < 0.999 && wallet_network <= node_blocks
+    }
+
+    /// The height the stop is judged by, and when it was seen (`None`: just
+    /// now). A lagging node does not hold the date back: the remembered
+    /// height, moved on by the clock, counts when it is ahead.
+    pub fn judged_height(live: u32, live_lags: bool, remembered: u32, remembered_at: Option<i64>, now: i64) -> (u32, Option<i64>) {
+        if live == 0 {
+            return (remembered, remembered_at);
+        }
+        if !live_lags || live >= projected(0, remembered, remembered_at, now) {
+            return (live, None);
+        }
+        (remembered, remembered_at)
+    }
+
+    /// Whether a live height replaces the remembered one. A lagging node's
+    /// blocks never do: they would restart the clock from a height that is
+    /// behind.
+    pub fn remembers(live: u32, live_lags: bool, remembered: u32, now: i64) -> bool {
+        !live_lags && live <= plausible_max(now) && live > remembered
+    }
 }
 
 /// Where the wallet reads the chain while Go Max is on.
@@ -1166,6 +1194,34 @@ mod tests {
     /// The short break (owner's plan, 4 Dec): ask once from 48 hours of
     /// blocks before it, switch from about an hour before it. With Zakura
     /// 1.11.0 and Zaino 0.12.0 the break is the stop (3,752,904): both know NU8.
+    #[test]
+    fn a_lagging_node_does_not_move_the_stop_date_later() {
+        // 30 Dec 2026, 08:00 UTC, as the Mac's test.
+        let now = 1_798_617_600;
+        let tip = support::estimated_tip(now);
+        let two_days_ago = now - 2 * 86_400;
+        let remembered = tip - 2 * 3_456;
+        // 45 hours behind, no server: the node lags, the remembered height moved on by the clock counts.
+        let lagging = tip - 45 * 144;
+        assert!(support::node_lags(lagging, 0.998, 0));
+        let (height, seen) = support::judged_height(lagging, true, remembered, Some(two_days_ago), now);
+        assert_eq!(support::stop_at(height, seen, now, STOP_HEIGHT), support::stop_at(tip, None, now, STOP_HEIGHT));
+        assert_eq!(support::state(height, seen, now, STOP_HEIGHT), support::state(tip, None, now, STOP_HEIGHT));
+        // Before the fix the lagging node counted: about 45 hours later.
+        assert_eq!(support::stop_at(lagging, None, now, STOP_HEIGHT) - support::stop_at(tip, None, now, STOP_HEIGHT), 45 * 3_600);
+        // Its blocks never replace the remembered height either.
+        assert!(!support::remembers(remembered + 100, true, remembered, now));
+        assert!(support::remembers(tip, false, remembered, now));
+        // At the tip, or with a server ahead of the node, the live height counts as before.
+        assert!(!support::node_lags(tip, 0.9999, 0));
+        assert!(!support::node_lags(lagging, 0.998, tip));
+        assert_eq!(support::judged_height(tip, false, remembered, Some(two_days_ago), now), (tip, None));
+        // A lagging node ahead of the remembered height still counts; nothing remembered: the node counts.
+        assert_eq!(support::judged_height(lagging, true, lagging - 10, Some(now), now), (lagging, None));
+        assert_eq!(support::judged_height(lagging, true, 0, None, now), (lagging, None));
+        assert_eq!(support::judged_height(0, false, remembered, Some(two_days_ago), now), (remembered, Some(two_days_ago)));
+    }
+
     #[test]
     fn break_phases_at_the_owners_blocks() {
         use support::{break_phase, break_point, Break};

@@ -260,28 +260,25 @@ pub(crate) fn support_now(app: &AppHandle, wallet_network: u32) -> SupportView {
         Some(s) => support::network_height(s.height, s.estimated_height, s.progress, wallet_network, at),
         None => wallet_network,
     };
+    // While the node catches up with no server ahead of it, its own blocks
+    // are behind the network: they neither set the date nor replace the
+    // remembered height (as Lock it Mac, NEW-04).
+    let live_lags = status.as_ref().is_some_and(|s| support::node_lags(s.height, s.progress, wallet_network));
     let mut file = load_support(app);
     let seen_at = (file.seen_at > 0).then_some(file.seen_at);
     // A height remembered from a guess is replaced, not kept (as on the Mac).
     let remembered = support::trusted_remembered(file.last_height, seen_at, at);
-    if live <= support::plausible_max(at) && live > remembered {
+    if support::remembers(live, live_lags, remembered, at) {
         file.last_height = live;
         file.seen_at = at;
         save_support(app, &file);
     }
     let stop = effective_stop(app, wallet_network);
-    let state = if live > 0 {
-        support::state(live, None, at, stop)
-    } else {
-        support::state(remembered, seen_at, at, stop)
-    };
+    let (judged, judged_at) = support::judged_height(live, live_lags, remembered, seen_at, at);
+    let state = support::state(judged, judged_at, at, stop);
     // The page says up to which block this node version follows the chain
     // (as Lock it Mac, 29 Nov); the home button stays quiet until the stop.
-    let stop_at = if live > 0 {
-        support::stop_at(live, None, at, stop)
-    } else {
-        support::stop_at(remembered, seen_at, at, stop)
-    };
+    let stop_at = support::stop_at(judged, judged_at, at, stop);
     let text = words::support_notice(state, &words::date_text(stop_at));
     let date: Option<String> = None;
     let (break_phase, break_allowed) = break_now(app, wallet_network);
