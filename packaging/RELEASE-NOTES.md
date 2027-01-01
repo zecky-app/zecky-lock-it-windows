@@ -1,22 +1,21 @@
-# Zecky Lock it for Windows 0.6.0
+# Zecky Lock it for Windows 0.6.1
 
 A calm, self-custody Zcash wallet for Windows, with Go Max: your own pruned Zcash
-node, optional, on your PC. Free and open source (Apache-2.0). The first public
-release after 17 betas.
+node, optional, on your PC. Free and open source (Apache-2.0).
 
-All Zecky apps (Lock it for Mac and Windows, Rock it for Umbrel and iPhone) now share one
-version number and are released and fixed together; 0.6.0 is the first public one.
+All Zecky apps (Lock it for Mac and Windows, Rock it for Umbrel and iPhone) share one
+version number and are released and fixed together.
 
-Install it over any beta from 15 on: your wallet and Go Max's data stay. From beta 14 or
-older, **back up your wallet first**: on its first start the wallet file is upgraded
-(since beta 15), and older versions can't open it afterwards (see beta 15 below).
+Install it over 0.6.0 or any beta from 15 on: your wallet and Go Max's data stay. From
+beta 14 or older, **back up your wallet first**: on its first start the wallet file is
+upgraded (since beta 15), and older versions can't open it afterwards (see beta 15 below).
 
 ## Downloads
 
 | File | What |
 |---|---|
-| `ZeckyLockIt-0.6.0-setup.exe` | Installer. Per-user, no admin rights needed. |
-| `ZeckyLockIt-0.6.0-portable.zip` | The same app as a folder: unzip and run `Zecky Lock it.exe`. |
+| `ZeckyLockIt-0.6.1-setup.exe` | Installer. Per-user, no admin rights needed. |
+| `ZeckyLockIt-0.6.1-portable.zip` | The same app as a folder: unzip and run `Zecky Lock it.exe`. |
 | `SHA256SUMS.txt`, `SHA256SUMS.txt.asc` | Checksums, and my signature on them. |
 | `zecky-release-key.asc` | My public signing key. Fingerprint: `5FAF 9FC6 6F04 5B5F 7148 4960 77EB 552B C4BF DDD8`. |
 | `VERIFY.txt` | How to check the download, in two minutes. |
@@ -27,15 +26,15 @@ Not code-signed yet: Windows SmartScreen may ask you to confirm ("More info", th
 SHA-256 (the same as in `SHA256SUMS.txt`):
 
 ```
-cf4fe090e332ef7866c59dc6c2b742cd66204c8b6ecdf78f05ed0257674d276b  ZeckyLockIt-0.6.0-setup.exe
-a35a9b426cde563dd18984222751af0e3c79cf46a2201ffe8dbbd12e86cd48e6  ZeckyLockIt-0.6.0-portable.zip
+6f75fd85bef6fae910a67d7e04cba0c2eeb032f8cd023c2868888d04429fdeaa  ZeckyLockIt-0.6.1-setup.exe
+7704dfb1a956cd6f79e2afa1fdc3f585f6338ade9e4b37a1b0f52bf057184a15  ZeckyLockIt-0.6.1-portable.zip
 ```
 
 Node programs inside (Lock it checks these before it starts them; rebuild them byte for
 byte with `scripts/repro-node-windows.sh`):
 
 ```
-b38dc18e0ed4b5a815a605a146e392b7dbffe07a196c2047d4e8bb0e9fcdc345  node/zakurad.exe  (Zakura 1.11.0)
+a2ca5601f875e57b841b04fb92835708916cccbf40c1c5c1ba6c6c5c907c96f4  node/zakurad.exe  (Zakura 1.11.1)
 699506cd53535288c9d5cd05c4e4beffd687907a3604fd53db59dc7411450640  node/zainod.exe   (Zaino 0.12.0 + zaino-patches)
 5803bb9ca6d4ced0de4e423c5c577fa26cac8932a1aac20de4ee1c7ad7931c26  node/arti.exe     (Arti 2.9.0)
 ```
@@ -44,6 +43,21 @@ This release's tag binds the source to a BLAKE3 digest (git-bolt): check it with
 `git bolt verify tag '<tag>'` in a clone (git-bolt 6).
 
 Needs Windows 10 (1903+) or 11, x64. Go Max needs about 30 GB free.
+
+## What's new in 0.6.1
+
+- **Go Max moves to Zakura 1.11.1** (stable, 1 Jan 2027), which follows the chain to
+  block 3,773,636, about 11 Jan 2027 (1.11.0 stops at 3,752,904, about 4 Jan). Zaino
+  0.12.0 with zaino-patches 0001-0004 and Arti 2.9.0 stay.
+- **The node upgrades its database in place** (format 35.1.0) on its first start: no
+  resync.
+- **Sending through Go Max answers sooner.** The node now refuses a payment at once when
+  one of its transparent coins is already spent, and gives up on a missing earlier
+  payment after seven seconds instead of waiting long.
+- **Zakura's new recovery trees stay off**, so the pruned node keeps its usual disk use.
+- **The stop date no longer shows too late while the node catches up** (as Lock it for
+  Mac). A node days behind counted from its own older blocks; the date now follows the
+  network.
 
 ## What's new in 0.6.0 (the same fixes as Lock it for Mac, 21 Dec)
 
