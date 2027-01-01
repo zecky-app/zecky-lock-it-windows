@@ -13,22 +13,22 @@
 /// then; the Go Max page says up to which block. At the stop it asks: a
 /// public server, or wait. Never by itself.
 pub mod support {
-    /// `MAINNET_EOS_HEIGHT` of Zakura 1.11.0 (1.10.0 to 1.10.2 stopped at
-    /// 3,728,739; 1.9.0 to 1.8.9 at 3,643,309). The date it is reached
-    /// depends on block times, so the height is what counts: ship the next
-    /// Zakura before it.
-    pub const STOP_HEIGHT: u32 = 3_752_904;
+    /// `MAINNET_EOS_HEIGHT` of Zakura 1.11.1 (1.11.0 stopped at 3,752,904;
+    /// 1.10.0 to 1.10.2 at 3,728,739; 1.9.0 to 1.8.9 at 3,643,309). The date
+    /// it is reached depends on block times, so the height is what counts:
+    /// ship the next Zakura before it.
+    pub const STOP_HEIGHT: u32 = 3_773_636;
     /// SHA-256 of `node\zainod.exe`: Zaino 0.12.0 (tag zainod-0.12.0),
     /// unchanged, the wallet service in front of Go Max.
     pub const ZAINOD_SHA256: &str = "699506cd53535288c9d5cd05c4e4beffd687907a3604fd53db59dc7411450640";
     /// SHA-256 of `node\arti.exe`: Arti 2.9.0 (crates.io, --locked,
     /// onion services), the gateway for reading from an onion server.
     pub const ARTI_SHA256: &str = "5803bb9ca6d4ced0de4e423c5c577fa26cac8932a1aac20de4ee1c7ad7931c26";
-    /// The bundled zakurad.exe (Zakura 1.11.0, `--features sprout`), whose
+    /// The bundled zakurad.exe (Zakura 1.11.1, `--features sprout`), whose
     /// stop is [`STOP_HEIGHT`]: the two change together.
-    pub const ZAKURAD_SHA256: &str = "b38dc18e0ed4b5a815a605a146e392b7dbffe07a196c2047d4e8bb0e9fcdc345";
+    pub const ZAKURAD_SHA256: &str = "a2ca5601f875e57b841b04fb92835708916cccbf40c1c5c1ba6c6c5c907c96f4";
     /// The stop's day, for the texts.
-    pub const STOP_DAY: &str = "4 Jan";
+    pub const STOP_DAY: &str = "11 Jan";
     /// The short break: Lock it asks once, 48 hours of blocks before the
     /// stop (for 1.9.1: from block 3,671,715) ...
     pub const ASK_BEFORE: u32 = 6_912;
@@ -1075,23 +1075,23 @@ mod tests {
 
     #[test]
     fn the_stop_block_is_zakuras() {
-        assert_eq!(STOP_HEIGHT, 3_752_904);
+        assert_eq!(STOP_HEIGHT, 3_773_636);
         assert_eq!(support::ZAKURAD_SHA256.len(), 64);
-        assert!(support::ZAKURAD_SHA256.starts_with("b38dc18e"));
+        assert!(support::ZAKURAD_SHA256.starts_with("a2ca5601"));
         // Before the stop: the owner's calm line (from the beta 9 bug fix).
         assert_eq!(words::support_notice(support::State::Fine, "Dec 10"), Some(words::update_follows()));
         assert_eq!(words::support_notice(support::State::Soon { at: NOW }, "Dec 10"), Some(words::update_follows()));
         assert_eq!(words::support_notice(support::State::Ended, "Dec 10"), Some(words::ended()));
-        assert!(words::ended().contains("block 3,752,904"));
+        assert!(words::ended().contains("block 3,773,636"));
         assert_eq!(
             words::follows_until("Dec 10"),
-            "This node version follows the chain up to block 3,752,904, about Dec 10. The next version comes with a Lock it update before then: nothing to do now. Your Zcash is not affected."
+            "This node version follows the chain up to block 3,773,636, about Dec 10. The next version comes with a Lock it update before then: nothing to do now. Your Zcash is not affected."
         );
-        // 1.11.0's stop from the height of 23 Dec 2026 at about 08:00 UTC
-        // (3,706,390, on the Acer), at 25 s a block: about Jan 5. Zakura
-        // gives about 4 Jan; the texts keep the earlier day.
+        // 1.11.1's stop from the height of 23 Dec 2026 at about 08:00 UTC
+        // (3,706,390, on the Acer), at 25 s a block: 11 Jan, about 19:00
+        // UTC, as Zakura gives.
         let dec23 = 1_798_012_800;
-        assert_eq!(words::date_text(support::stop_at(3_706_390, None, dec23, STOP_HEIGHT)), "Jan 5");
+        assert_eq!(words::date_text(support::stop_at(3_706_390, None, dec23, STOP_HEIGHT)), "Jan 11");
         assert!(words::ended().ends_with("Get the new version at zecky.app/windows.html."));
     }
 
@@ -1193,7 +1193,7 @@ mod tests {
 
     /// The short break (owner's plan, 4 Dec): ask once from 48 hours of
     /// blocks before it, switch from about an hour before it. With Zakura
-    /// 1.11.0 and Zaino 0.12.0 the break is the stop (3,752,904): both know NU8.
+    /// 1.11.1 and Zaino 0.12.0 the break is the stop (3,773,636): both know NU8.
     #[test]
     fn a_lagging_node_does_not_move_the_stop_date_later() {
         // 30 Dec 2026, 08:00 UTC, as the Mac's test.
@@ -1226,14 +1226,14 @@ mod tests {
     fn break_phases_at_the_owners_blocks() {
         use support::{break_phase, break_point, Break};
         let at = break_point(STOP_HEIGHT);
-        assert_eq!(at, 3_752_904);
-        assert_eq!(at - support::ASK_BEFORE, 3_745_992);
-        assert_eq!(at - support::SWITCH_BEFORE, 3_752_760);
+        assert_eq!(at, 3_773_636);
+        assert_eq!(at - support::ASK_BEFORE, 3_766_724);
+        assert_eq!(at - support::SWITCH_BEFORE, 3_773_492);
         assert_eq!(break_phase(0, at), Break::Before, "nothing heard yet: nothing");
-        assert_eq!(break_phase(3_745_991, at), Break::Before);
-        assert_eq!(break_phase(3_745_992, at), Break::Ask);
-        assert_eq!(break_phase(3_752_759, at), Break::Ask);
-        assert_eq!(break_phase(3_752_760, at), Break::Switch);
+        assert_eq!(break_phase(3_766_723, at), Break::Before);
+        assert_eq!(break_phase(3_766_724, at), Break::Ask);
+        assert_eq!(break_phase(3_773_491, at), Break::Ask);
+        assert_eq!(break_phase(3_773_492, at), Break::Switch);
         assert_eq!(break_phase(at + 500, at), Break::Switch, "past the stop: Go Max stays paused");
         // NU8 itself is no break any more.
         assert_eq!(break_phase(3_684_900, at), Break::Before);
@@ -1245,11 +1245,11 @@ mod tests {
     #[test]
     fn a_pc_waking_past_the_switch_counts_the_clock() {
         use support::{break_phase, projected, Break};
-        let now = 1_799_020_800; // 4 Jan 2027, near the stop
+        let now = 1_799_668_800; // 11 Jan 2027, near the stop
         let seen = now - 10 * 3_600;
-        let remembered = 3_751_500;
-        let p = projected(3_751_500, remembered, Some(seen), now);
-        assert_eq!(p, 3_751_500 + 1_440);
+        let remembered = 3_772_200;
+        let p = projected(3_772_200, remembered, Some(seen), now);
+        assert_eq!(p, 3_772_200 + 1_440);
         assert_eq!(break_phase(p, support::break_point(STOP_HEIGHT)), Break::Switch);
         assert_eq!(projected(3_655_000, 0, None, now), 3_655_000, "nothing remembered: the live height");
         // A remembered height is never moved past what the clock allows.
@@ -1258,8 +1258,8 @@ mod tests {
 
     #[test]
     fn break_texts_are_the_owners() {
-        assert_eq!(words::update_follows(), "Node update follows. Zakura's next version is expected before 4 Jan; Lock it will update your node when it's out.");
-        assert!(words::break_question(false).starts_with("Your node takes a short break around 4 Jan until its update arrives."));
+        assert_eq!(words::update_follows(), "Node update follows. Zakura's next version is expected before 11 Jan; Lock it will update your node when it's out.");
+        assert!(words::break_question(false).starts_with("Your node takes a short break around 11 Jan until its update arrives."));
         assert!(words::break_question(true).starts_with("Your node takes a short break from NU8, around 17 Dec, until its update arrives."));
         for at_nu8 in [false, true] {
             assert!(words::break_question(at_nu8).contains("sending stays over Tor"));
@@ -1269,7 +1269,7 @@ mod tests {
         assert!(words::paused(false).contains("reached its last block"));
         // Zaino 0.12.0 knows NU8: Go Max's break is the stop, not NU8.
         assert!(support::NODE_KNOWS_NU8);
-        assert_eq!(support::break_point(support::STOP_HEIGHT), 3_752_904);
+        assert_eq!(support::break_point(support::STOP_HEIGHT), 3_773_636);
         assert_eq!(support::break_point(3_000_000), 3_000_000);
         assert_eq!(words::ON_BREAK, "Using a public server until your node update");
     }
